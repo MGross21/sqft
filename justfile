@@ -8,6 +8,7 @@ dev: models
 # Build the site into crates/web/dist
 build: models
     cd crates/web && trunk build --release
+    scripts/threads.sh
 
 # Download the models that read plans and photos
 models:

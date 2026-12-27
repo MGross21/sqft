@@ -21,6 +21,7 @@ name = "vision"
 image.workspace = true
 js-sys = "0.3"
 leptos = { version = "0.8", features = ["csr"] }
+rayon = "1"
 serde.workspace = true
 serde_json.workspace = true
 sqft-engine.workspace = true
@@ -36,7 +37,7 @@ features = [
   "HtmlElement", "HtmlImageElement", "HtmlInputElement", "HtmlSelectElement", "ImageBitmap", "ImageData",
   "KeyboardEvent", "MediaQueryList", "MessageEvent", "Navigator", "Performance", "PointerEvent", "ReadableStream",
   "ReadableStreamDefaultReader", "ResizeObserver", "Response", "ScrollIntoViewOptions", "ScrollLogicalPosition", "Storage", "Url", "WheelEvent", "Window",
-  "Worker", "WorkerGlobalScope",
+  "Worker", "WorkerGlobalScope", "WorkerNavigator", "WorkerOptions",
 ]
 
 [lints]

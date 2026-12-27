@@ -5,11 +5,23 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>sqft: see how your furniture fits before you move</title>
     <meta name="description" content="Drop in a floor plan, list your furniture, and flip through arrangements that work." />
+    <script>
+      // Threads need a page served through sw.js, so the first visit reloads once.
+      if (!crossOriginIsolated && navigator.serviceWorker) {
+        navigator.serviceWorker.addEventListener("controllerchange", () => {
+          if (sessionStorage.reloaded || navigator.userActivation?.hasBeenActive) return;
+          sessionStorage.reloaded = 1;
+          location.reload();
+        });
+        navigator.serviceWorker.register("sw.js").catch(() => {});
+      }
+    </script>
     <link data-trunk rel="css" href="style.css" />
     <link data-trunk rel="copy-dir" href="fonts" />
     <link data-trunk rel="copy-dir" href="../../models" />
     <link data-trunk rel="copy-dir" href="../engine/models" />
     <link data-trunk rel="copy-file" href="worker.js" />
+    <link data-trunk rel="copy-file" href="sw.js" />
     <link data-trunk rel="icon" href="icon.svg" type="image/svg+xml" />
     <link data-trunk rel="rust" data-bin="sqft" data-type="main" data-integrity="none" data-wasm-opt="s" />
     <link data-trunk rel="rust" data-bin="solver" data-type="worker" data-wasm-opt="3" />

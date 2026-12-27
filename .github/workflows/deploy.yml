@@ -39,6 +39,7 @@ jobs:
       - run: scripts/models.sh
       - run: trunk build --release --locked --public-url /sqft/
         working-directory: crates/web
+      - run: scripts/threads.sh
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

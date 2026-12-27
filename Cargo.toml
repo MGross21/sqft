@@ -81,6 +81,8 @@ empty_enums = "allow"
 future_not_send = "allow"
 # Wrong wherever the collection ends a borrow or starts the threads.
 needless_collect = "allow"
+# Contradicts `unreachable_pub`.
+redundant_pub_crate = "allow"
 # Transitive dependencies decide this.
 multiple_crate_versions = "allow"
 # Matters for published crates or is a matter of taste.

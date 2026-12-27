@@ -39,7 +39,7 @@ Known weak spots: sofas and tables seen end-on come out too short, wide armchair
 
 `scripts/models.sh` downloads the first and last. Nobody hosts the depth network in this form, so `uv run scripts/export-moge.py WORKDIR crates/engine/models/depth.onnx` rebuilds it from the official weights. Depth Anything V2 Metric (Small) was tried and lost: 16% average error against 13% on SUN RGB-D when told the right kind.
 
-In a browser on one thread both networks take about 10 s on a busy laptop (2 s and 8 s) and up to 215 MB of memory.
+In a browser a photo takes about 2.4 s on a six-core laptop (i7-9750H), or 8 s without threads.
 
 **The depth network is for non-commercial use only, and so is anything that ships it.** This model was made using the Waymo Open Dataset, provided by Waymo LLC under the Waymo Dataset License Agreement for Non-Commercial Use, available at waymo.com/open/terms, and your access and use of such work are governed by the terms and conditions therein.
 

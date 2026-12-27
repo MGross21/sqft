@@ -27,7 +27,11 @@ fn main() {
         });
     });
     scope().set_onmessage(Some(receive.into_js_value().unchecked_ref()));
-    let _ = scope().post_message(&JsValue::from_str("ready"));
+    spawn_local(async {
+        #[cfg(target_feature = "atomics")]
+        threads::start().await;
+        let _ = scope().post_message(&JsValue::from_str("ready"));
+    });
 }
 
 fn scope() -> DedicatedWorkerGlobalScope {
@@ -127,5 +131,65 @@ async fn fetch(name: &str, report: impl Fn(f32)) -> Result<Vec<u8>, JsValue> {
         bytes.resize(from + value.length() as usize, 0);
         value.copy_to(&mut bytes[from..]);
         report((bytes.len() as f32 / total.unwrap_or(2e7)).min(1.0));
+    }
+}
+
+#[cfg(target_feature = "atomics")]
+mod threads {
+    use super::scope;
+    use js_sys::{Array, Function, Promise};
+    use rayon::{ThreadBuilder, ThreadPoolBuilder};
+    use std::sync::{Condvar, Mutex, PoisonError};
+    use wasm_bindgen::prelude::*;
+    use wasm_bindgen_futures::JsFuture;
+    use web_sys::{Worker, WorkerOptions};
+
+    static JOBS: Mutex<Vec<ThreadBuilder>> = Mutex::new(Vec::new());
+    static ADDED: Condvar = Condvar::new();
+
+    /// Lends the calling worker to the thread pool. Does not return while the pool lives.
+    #[expect(unreachable_pub, reason = "`#[wasm_bindgen]` only exports public functions")]
+    #[wasm_bindgen]
+    pub fn help() {
+        let _ = scope().post_message(&JsValue::NULL);
+        let jobs = JOBS.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut jobs =
+            ADDED.wait_while(jobs, |j| j.is_empty()).unwrap_or_else(PoisonError::into_inner);
+        let job = jobs.pop();
+        drop(jobs);
+        if let Some(job) = job {
+            job.run();
+        }
+    }
+
+    /// Everything still works on one thread when this fails.
+    pub(super) async fn start() {
+        let cores = scope().navigator().hardware_concurrency() as usize;
+        let count = cores.clamp(1, 8);
+        let helpers: Result<Array, JsValue> = (0..count).map(|_| helper()).collect();
+        let Ok(helpers) = helpers else { return };
+        // Building the pool blocks until every helper takes a job.
+        if JsFuture::from(Promise::all(&helpers)).await.is_err() {
+            return;
+        }
+        let _ = ThreadPoolBuilder::new()
+            .num_threads(count)
+            .spawn_handler(|job| {
+                JOBS.lock().unwrap_or_else(PoisonError::into_inner).push(job);
+                ADDED.notify_one();
+                Ok(())
+            })
+            .build_global();
+    }
+
+    fn helper() -> Result<Promise, JsValue> {
+        let options = WorkerOptions::new();
+        options.set_name("helper");
+        let worker = Worker::new_with_options("worker.js?vision", &options)?;
+        worker.post_message(&Array::of2(&wasm_bindgen::module(), &wasm_bindgen::memory()))?;
+        Ok(Promise::new(&mut |up: Function, down: Function| {
+            worker.set_onmessage(Some(&up));
+            worker.set_onerror(Some(&down));
+        }))
     }
 }

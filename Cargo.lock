@@ -1734,6 +1734,7 @@ dependencies = [
  "image",
  "js-sys",
  "leptos",
+ "rayon",
  "serde",
  "serde_json",
  "sqft-engine",

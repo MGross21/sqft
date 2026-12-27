@@ -37,7 +37,9 @@ Rooms count as found when they overlap the annotated room by the given share of 
 
 **Refusals**: all 26 photos, a chart, a table and a page of text were refused, and none of the 50 real floor plans.
 
-**Time**: about 0.7 s per picture on six threads of a 2019 laptop (i7-9750H). In WebAssembly on one thread 1500-pixel pictures take 3.2 to 3.5 s, or 2.8 to 3.2 s when built with `+relaxed-simd`, and 135 MB of memory.
+**Time**: about 0.7 s per picture on six threads of a 2019 laptop (i7-9750H). In a browser 1500-pixel pictures take about 1.1 s on the same laptop, or 3.5 s without threads.
+
+Threads in a browser need two response headers that GitHub Pages cannot send, so `crates/web/sw.js` adds them, which reloads the page once on the first visit. `scripts/threads.sh` builds the threaded worker next to the plain one, and `worker.js` picks the plain one wherever threads are missing.
 
 The 50 real plans come from ordinary listings and cannot be shipped. All of them were looked at while tuning, so expect somewhat worse on new ones.
 
