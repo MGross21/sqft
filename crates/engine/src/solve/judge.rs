@@ -1,4 +1,5 @@
 use super::field::Field;
+use super::outlook::{Outlook, TALL};
 use super::reach::{Areas, Walkable};
 use super::rules::{self, NEVER, Slot, WALKWAY};
 use crate::geometry::{Point, Rect, pt};
@@ -70,11 +71,18 @@ struct Piece {
     grouping: f32,
     room: f32,
     illegal: f32,
+    outlook: Outlook,
 }
 
 impl Piece {
     fn total(&self) -> f32 {
-        self.crowding + self.position + self.glare + self.grouping + self.room + self.illegal
+        self.crowding
+            + self.position
+            + self.glare
+            + self.grouping
+            + self.room
+            + self.illegal
+            + self.outlook.total()
     }
 }
 
@@ -367,6 +375,9 @@ impl Judge {
         if self.anchored[i].contains(&true) {
             piece.grouping = grouping_weight(item.kind) * self.grouping(i, body, bodies);
         }
+        if let Some(r) = body.room {
+            piece.outlook = Outlook::new(item, body.center, body.turn, &self.field.rooms[r]);
+        }
         piece.room += body.room.map_or(0.0, |r| self.room_costs[i][r]).min(10.0);
         piece
     }
@@ -398,8 +409,11 @@ impl Judge {
         if let Some(room) = room.filter(|r| !r.windows.is_empty())
             && matches!(item.kind, Kind::Desk | Kind::Plant)
         {
-            let near =
-                room.windows.iter().map(|w| w.distance(body.center)).fold(f32::MAX, f32::min);
+            let near = room
+                .windows
+                .iter()
+                .map(|w| w.center.distance(body.center))
+                .fold(f32::MAX, f32::min);
             cost += ((near - 100.0) / 250.0).clamp(0.0, 1.0);
         }
         cost
@@ -585,6 +599,7 @@ impl Judge {
     pub fn layout(&self, bodies: &Bodies) -> Layout {
         let flow = self.flow(bodies);
         let mut sum = Piece::default();
+        let mut outlook = 0.0;
         let mut worst: Vec<(f32, String)> = Vec::new();
         let (mut placements, mut left_out) = (Vec::new(), Vec::new());
         for (i, body) in bodies.iter().enumerate() {
@@ -600,6 +615,7 @@ impl Judge {
             sum.position += piece.position;
             sum.grouping += piece.grouping;
             sum.glare += piece.glare;
+            outlook += piece.outlook.total();
             let mut note = |weight: f32, text: String| worst.push((weight, text));
             if !body.legal {
                 note(20.0, format!("The {name} is in a wall or doorway"));
@@ -612,6 +628,20 @@ impl Judge {
             }
             if piece.glare > 1.0 {
                 note(piece.glare, format!("The {name} covers a window"));
+            }
+            if piece.outlook.in_line > 0.5 {
+                note(piece.outlook.in_line, format!("The {name} is in line with the door"));
+            }
+            if piece.outlook.screen_glare > 0.5 {
+                note(piece.outlook.screen_glare, format!("A window may cause glare on the {name}"));
+            }
+            if piece.outlook.greeting > 0.5 {
+                let text = if item.height > TALL {
+                    format!("The {name} looms over you as you walk in")
+                } else {
+                    format!("The {name} has its back to the door")
+                };
+                note(piece.outlook.greeting, text);
             }
             if item.kind == Kind::TvStand && piece.grouping > 3.5 {
                 note(piece.grouping, "The TV is hard to see from the seating".into());
@@ -634,7 +664,7 @@ impl Judge {
         };
         let n = placements.len().max(1) as f32;
         let ease = |cost: f32| (-cost).exp();
-        let comfort = ease((sum.crowding + sum.grouping + sum.glare) / n / 1.6);
+        let comfort = ease((sum.crowding + sum.grouping + sum.glare + outlook) / n / 1.6);
         let balance = ease((self.balance(bodies) + sum.position) / n / 1.6);
         let walk = ease(Self::flow_cost(&flow) / 10.0);
         let cost = self.cost(bodies);

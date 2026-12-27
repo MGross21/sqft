@@ -15,6 +15,9 @@ The cost follows the interior-design guidelines formalised by Merrell et al. and
 | Flow | Every doorway and piece reachable through a 24 in gap, and preferably along a 32 in path |
 | Openness | As much connected, comfortably walkable floor as possible |
 | Balance | Visual weight spread across each room |
+| Outlook | A bed that sees the door without pointing at it, no window straight behind or in front of a TV or behind a desk chair, no tall piece or sofa back in front of the entrance |
+
+Outlook has small weights, so it only settles a choice between layouts that are otherwise alike. On the 96 apartments below, solved with two seeds each, beds in line with the door went from 18 to 0 and TVs with likely glare from 19 to 6, while average walkway, comfort, balance and openness scores each moved by less than 0.1 points out of 100.
 
 Since the furniture always covers the same floor, "more space" can only mean more usable space. Openness therefore measures the largest connected area a person can walk, not the total floor minus the furniture.
 

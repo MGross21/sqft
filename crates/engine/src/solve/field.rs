@@ -40,7 +40,17 @@ pub struct RoomInfo {
     pub bounds: Rect,
     pub center: Point,
     pub area: f32,
-    pub windows: Vec<Point>,
+    pub windows: Vec<Entry>,
+    /// Doorways people come in through, so not those of closets and bathrooms.
+    pub entries: Vec<Entry>,
+}
+
+/// A door or window seen from inside a room.
+pub struct Entry {
+    pub center: Point,
+    /// Points into the room.
+    pub inward: Point,
+    pub width: f32,
 }
 
 struct Sums {
@@ -94,6 +104,7 @@ impl Field {
                 center: if n > 0.0 { sum * (1.0 / n) } else { bounds.center() },
                 area: info.area(),
                 windows: Vec::new(),
+                entries: Vec::new(),
             });
         }
         let blocked: Vec<bool> =
@@ -122,7 +133,7 @@ impl Field {
                 glass.push(strip(WINDOW_REACH, -1.0));
                 for side in [normal, normal * -1.0] {
                     if let Some(r) = locate(mid + side * 30.0) {
-                        rooms[r as usize].windows.push(mid);
+                        rooms[r as usize].windows.push(Entry { center: mid, inward: side, width });
                     }
                 }
                 continue;
@@ -137,6 +148,16 @@ impl Field {
             if o.kind == OpeningKind::Passage && width > 150.0 {
                 zones.push(Rect::around([o.a, o.b]).grown(CELL * 0.75));
                 continue;
+            }
+            let sides = [normal, normal * -1.0].map(|side| locate(mid + side * (depth + 40.0)));
+            for (i, side) in [normal, normal * -1.0].into_iter().enumerate() {
+                let (Some(r), beyond) = (sides[i], sides[1 - i]) else { continue };
+                let service = beyond.is_some_and(|b| {
+                    matches!(rooms[b as usize].kind, RoomKind::Closet | RoomKind::Bathroom)
+                });
+                if !service && beyond != Some(r) {
+                    rooms[r as usize].entries.push(Entry { center: mid, inward: side, width });
+                }
             }
             for (side, face) in [1.0, -1.0].into_iter().zip(faces) {
                 let Some(face) = face else { continue };
