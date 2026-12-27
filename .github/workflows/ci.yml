@@ -8,6 +8,7 @@ on:
       - "scripts/**"
       - "Cargo.toml"
       - "Cargo.lock"
+      - "rust-toolchain.toml"
       - "rustfmt.toml"
       - ".github/workflows/ci.yml"
   pull_request:
@@ -32,8 +33,6 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
-          target: wasm32-unknown-unknown
-          components: clippy, rustfmt
           cache-save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo fmt --check
       - run: cargo clippy -p sqft-engine --all-targets --locked

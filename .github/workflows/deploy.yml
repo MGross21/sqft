@@ -8,6 +8,7 @@ on:
       - "scripts/**"
       - "Cargo.toml"
       - "Cargo.lock"
+      - "rust-toolchain.toml"
       - ".github/workflows/deploy.yml"
   workflow_dispatch:
 
@@ -28,8 +29,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions-rust-lang/setup-rust-toolchain@v2
-        with:
-          target: wasm32-unknown-unknown
       - uses: taiki-e/install-action@v2
         with:
           tool: trunk
