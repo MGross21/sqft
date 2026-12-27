@@ -1,0 +1,120 @@
+use crate::draw::{Dressed, default_tone};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use sqft_engine::{Item, Kind, Layout, Placement, Plan, Point};
+use std::collections::BTreeMap;
+
+pub const MAX_COUNT: u32 = 12;
+
+/// One line of the inventory, standing for `count` identical pieces.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Piece {
+    pub item: Item,
+    pub count: u32,
+    /// Chosen by the owner, otherwise picked for the piece.
+    #[serde(default)]
+    pub tone: Option<u8>,
+}
+
+impl Piece {
+    pub fn new(item: Item, count: u32) -> Piece {
+        Piece { item, count, tone: None }
+    }
+
+    pub fn dressed(&self) -> Dressed {
+        let tone = self.tone.unwrap_or_else(|| default_tone(self.item.kind, self.item.id));
+        Dressed { item: self.item.clone(), tone }
+    }
+
+    pub fn copies(&self) -> impl Iterator<Item = Dressed> + use<> {
+        let one = self.dressed();
+        (0..self.count).map(move |n| {
+            let id = copy_id(one.item.id, n);
+            Dressed { item: Item { id, ..one.item.clone() }, tone: one.tone }
+        })
+    }
+}
+
+fn copy_id(piece: u32, n: u32) -> u32 {
+    piece * 100 + n
+}
+
+pub fn piece_of(item: u32) -> u32 {
+    item / 100
+}
+
+pub fn next_id(pieces: &[Piece]) -> u32 {
+    pieces.iter().map(|p| p.item.id).max().unwrap_or(0) + 1
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Home {
+    pub id: u32,
+    pub name: String,
+    pub plan: Plan,
+    /// Piece id to a spot inside the room it must stay in.
+    #[serde(default)]
+    pub keep: BTreeMap<u32, Point>,
+    /// By item id.
+    #[serde(default)]
+    pub pinned: BTreeMap<u32, Placement>,
+    #[serde(default)]
+    pub layouts: Vec<Layout>,
+}
+
+pub fn starter(small: bool) -> Vec<Piece> {
+    let full = [
+        (Kind::Bed, 0, 1),
+        (Kind::Nightstand, 0, 2),
+        (Kind::Dresser, 0, 1),
+        (Kind::Sofa, 0, 1),
+        (Kind::Armchair, 0, 1),
+        (Kind::CoffeeTable, 0, 1),
+        (Kind::TvStand, 0, 1),
+        (Kind::Bookshelf, 0, 1),
+        (Kind::DiningTable, 0, 1),
+        (Kind::DiningChair, 0, 4),
+        (Kind::Desk, 1, 1),
+        (Kind::OfficeChair, 0, 1),
+        (Kind::Rug, 0, 1),
+        (Kind::Lamp, 0, 1),
+        (Kind::Plant, 0, 2),
+    ];
+    let compact = [
+        (Kind::Bed, 3, 1),
+        (Kind::Nightstand, 0, 1),
+        (Kind::Dresser, 1, 1),
+        (Kind::Sofa, 1, 1),
+        (Kind::CoffeeTable, 1, 1),
+        (Kind::TvStand, 1, 1),
+        (Kind::Desk, 1, 1),
+        (Kind::OfficeChair, 0, 1),
+        (Kind::Bookshelf, 0, 1),
+        (Kind::Rug, 2, 1),
+        (Kind::Plant, 0, 1),
+    ];
+    let set: &[_] = if small { &compact } else { &full };
+    set.iter()
+        .zip(1..)
+        .map(|(&(kind, size, count), id)| Piece::new(sized(id, kind, size), count))
+        .collect()
+}
+
+pub fn sized(id: u32, kind: Kind, size: usize) -> Item {
+    let (_, w, d, h) = kind.sizes()[size];
+    let inch = sqft_engine::item::INCH;
+    Item { width: w * inch, depth: d * inch, height: h * inch, ..Item::new(id, kind) }
+}
+
+fn storage() -> Option<web_sys::Storage> {
+    web_sys::window()?.local_storage().ok()?
+}
+
+pub fn load<T: DeserializeOwned>(key: &str) -> Option<T> {
+    serde_json::from_str(&storage()?.get_item(&format!("sqft.{key}")).ok()??).ok()
+}
+
+pub fn save<T: Serialize>(key: &str, value: &T) {
+    if let (Some(s), Ok(json)) = (storage(), serde_json::to_string(value)) {
+        let _ = s.set_item(&format!("sqft.{key}"), &json);
+    }
+}

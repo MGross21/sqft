@@ -1,0 +1,69 @@
+:root {
+  --sheet: #e8edef;
+  --wall: #26343d;
+  --floor: #f0e6d5;
+  --floor-soft: #ebe7e0;
+  --floor-tile: #e6ebe9;
+  --floor-wet: #deeaec;
+  --floor-out: #dfe3da;
+  --floor-plain: #eeeae1;
+  --plank-a: #ebdfca;
+  --plank-b: #f3eadb;
+  --check: #f7f8f5;
+  --grain: #cdbb9d;
+  --tuft: #cfc7ba;
+  --counter: #fbfaf7;
+  --basin: #dfe7ea;
+  --fixture: #8d9aa1;
+  --pane: #f6fafb;
+  --glass: #6fa9c9;
+  --swing: #7b8a93;
+}
+@media screen {
+  [data-theme="dark"] {
+    --sheet: #1c2a33;
+    --wall: #dbe4e8;
+    --floor: #5a5149;
+    --floor-soft: #4d5358;
+    --floor-tile: #4a565c;
+    --floor-wet: #435a63;
+    --floor-out: #46524c;
+    --floor-plain: #4e4e4c;
+    --check: #56646b;
+    --plank-a: #544b43;
+    --plank-b: #60574e;
+    --grain: #453d36;
+    --tuft: #626a70;
+    --counter: #a9b3b6;
+    --basin: #8b999f;
+    --fixture: #37444b;
+    --pane: #24343e;
+    --glass: #8ecbea;
+    --swing: #9fb0b9;
+  }
+}
+.sheet { fill: var(--sheet); }
+.wall { fill: var(--wall); }
+.floor { fill: var(--floor); }
+.floor-soft { fill: var(--floor-soft); }
+.floor-tile { fill: var(--floor-tile); }
+.floor-wet { fill: var(--floor-wet); }
+.floor-out { fill: var(--floor-out); }
+.floor-plain { fill: var(--floor-plain); }
+.plank-a { fill: var(--plank-a); }
+.plank-b { fill: var(--plank-b); }
+.grain { fill: none; stroke: var(--grain); stroke-width: 0.7; stroke-opacity: 0.55; }
+.tuft { fill: none; stroke: var(--tuft); stroke-width: 1; stroke-linecap: round; }
+.check { fill: var(--check); }
+.counter { fill: var(--counter); stroke: var(--fixture); stroke-width: 1.2; }
+.counter-edge { fill: none; stroke: var(--fixture); stroke-width: 0.6; stroke-opacity: 0.45; }
+.stone { fill: url(#stone); }
+.basin { fill: var(--basin); stroke: var(--fixture); stroke-width: 1.1; }
+.hob { fill: #3a444a; stroke: var(--fixture); }
+.ln { fill: none; stroke: var(--fixture); stroke-width: 1.1; stroke-linecap: round; }
+.ring { fill: none; stroke: #aeb9be; stroke-width: 1.2; }
+.window { fill: var(--pane); stroke: var(--wall); stroke-width: 1.4; }
+.glass { fill: var(--glass); }
+.leaf-door { fill: var(--pane); stroke: var(--wall); stroke-width: 1.2; }
+.swing { fill: none; stroke: var(--swing); stroke-width: 1; stroke-dasharray: 5 4; }
+.tap { fill: none; stroke: #7d8a91; stroke-width: 2.4; stroke-linecap: round; }

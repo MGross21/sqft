@@ -1,0 +1,168 @@
+use super::parts::{Icon, icon};
+use crate::{draw, export, state::app};
+use leptos::{html, prelude::*};
+
+fn verdict(score: f32) -> &'static str {
+    match score {
+        s if s >= 85.0 => "Fits beautifully",
+        s if s >= 75.0 => "Fits well",
+        s if s >= 65.0 => "Fits, a bit snug",
+        s if s >= 50.0 => "A tight fit",
+        _ => "Needs some shifting",
+    }
+}
+
+#[component]
+pub fn Strip() -> impl IntoView {
+    let app = app();
+    let strip = NodeRef::<html::Div>::new();
+    let frame = Memo::new(move |_| {
+        let b = app.plan.with(super::stage::plan_box).grown(12.0);
+        format!("{} {} {} {}", b.min.x, b.min.y, b.width(), b.height())
+    });
+    let base = Memo::new(move |_| app.plan.with(draw::plan));
+    Effect::new(move |_| {
+        let at = app.chosen.get();
+        let Some(strip) = strip.get() else { return };
+        if let Some(thumb) = strip.children().item(at as u32) {
+            let thumb: web_sys::HtmlElement = wasm_bindgen::JsCast::unchecked_into(thumb);
+            let middle = thumb.offset_left() - (strip.client_width() - thumb.offset_width()) / 2;
+            strip.set_scroll_left(middle);
+        }
+    });
+    view! {
+        <svg class="defs" aria-hidden="true">
+            <defs>
+                <g id="base" inner_html=base></g>
+            </defs>
+        </svg>
+        <div class="strip-row">
+            <button class="plain round" aria-label="Previous layout" on:click=move |_| app.flip(-1)>
+                {icon(Icon::Left)}
+            </button>
+            <div class="strip" node_ref=strip role="group" aria-label="Layouts, best first">
+                {move || {
+                    let items = app.dressed.get();
+                    app.layouts
+                        .get()
+                        .into_iter()
+                        .enumerate()
+                        .map(|(i, l)| {
+                            let inner = format!(
+                                r##"<use href="#base"/>{}"##,
+                                draw::arrangement(&items, &l),
+                            );
+                            let score = l.score.total.round();
+                            view! {
+                                <button
+                                    class="thumb"
+                                    aria-label=format!("Layout {}, score {score}", i + 1)
+                                    aria-current=move || (app.chosen.get() == i).to_string()
+                                    on:click=move |_| app.choose(i)
+                                >
+                                    <svg viewBox=frame aria-hidden="true" inner_html=inner></svg>
+                                    <span>{score.to_string()}</span>
+                                </button>
+                            }
+                        })
+                        .collect_view()
+                }}
+            </div>
+            <button class="plain round" aria-label="Next layout" on:click=move |_| app.flip(1)>
+                {icon(Icon::Right)}
+            </button>
+        </div>
+    }
+}
+
+#[component]
+pub fn Report() -> impl IntoView {
+    let app = app();
+    let score = Memo::new(move |_| app.live.get().map(|l| l.score).unwrap_or_default());
+    let share = move || {
+        let whole = app.plan.with(|p| p.area()).max(1.0);
+        (score.get().open_area / whole * 100.0).round()
+    };
+    let left_out = move || {
+        let ids = app.live.get().map(|l| l.left_out).unwrap_or_default();
+        app.items.with(|all| {
+            let names = all.iter().filter(|i| ids.contains(&i.id)).map(|i| i.name.clone());
+            names.collect::<Vec<_>>()
+        })
+    };
+    let meters = [
+        ("Walkways", (|s| s.flow) as fn(&sqft_engine::layout::Score) -> f32),
+        ("Comfort", |s| s.comfort),
+        ("Balance", |s| s.balance),
+        ("Openness", |s| s.openness),
+    ];
+    view! {
+        <section class="report" aria-label="About this layout">
+            <div class="verdict">
+                <h2>{move || verdict(score.get().total)}</h2>
+                <output aria-label="Score out of 100">{move || score.get().total.round()}</output>
+            </div>
+            <p class="room-to-move">
+                <b>{move || app.units.get().area(score.get().open_area)}</b>
+                {move || format!(" of room to move, {}% of the floor", share())}
+            </p>
+            <dl class="meters">
+                {meters
+                    .map(|(name, of)| {
+                        let part = move || (of(&score.get()).clamp(0.0, 1.0) * 100.0).round();
+                        view! {
+                            <div>
+                                <dt>{name}</dt>
+                                <dd>
+                                    <div
+                                        class="tape-bar"
+                                        role="meter"
+                                        aria-label=name
+                                        aria-valuemin="0"
+                                        aria-valuemax="100"
+                                        aria-valuenow=move || part().to_string()
+                                    >
+                                        <i style:width=move || format!("{}%", part())></i>
+                                    </div>
+                                </dd>
+                            </div>
+                        }
+                    })
+                    .collect_view()}
+            </dl>
+            {move || {
+                let notes = score.get().notes;
+                (!notes.is_empty())
+                    .then(|| {
+                        view! {
+                            <ul class="notes">
+                                {notes.into_iter().take(4).map(|n| view! { <li>{n}</li> }).collect_view()}
+                            </ul>
+                        }
+                    })
+            }}
+            {move || {
+                let names = left_out();
+                (!names.is_empty())
+                    .then(|| {
+                        view! {
+                            <div class="left-out">
+                                <h3>"No good spot for"</h3>
+                                <p>{names.join(", ")}</p>
+                            </div>
+                        }
+                    })
+            }}
+            <div class="row">
+                <button class="quiet" on:click=move |_| export::png(app)>
+                    {icon(Icon::Save)}
+                    "Save picture"
+                </button>
+                <button class="quiet" on:click=move |_| drop(window().print())>
+                    {icon(Icon::Print)}
+                    "Print"
+                </button>
+            </div>
+        </section>
+    }
+}

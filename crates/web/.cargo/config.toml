@@ -1,0 +1,15 @@
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "target-feature=+simd128"]
+
+[profile.release]
+opt-level = "s"
+
+[profile.release.package]
+ocrs = { opt-level = 3 }
+rten = { opt-level = 3 }
+rten-gemm = { opt-level = 3 }
+rten-imageproc = { opt-level = 3 }
+rten-simd = { opt-level = 3 }
+rten-tensor = { opt-level = 3 }
+rten-vecmath = { opt-level = 3 }
+sqft-engine = { opt-level = 3 }
