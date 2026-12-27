@@ -11,14 +11,14 @@ use std::f32::consts::FRAC_PI_2;
 
 /// A printed line of text, placed in the pixels of the maps.
 #[derive(Clone, Debug)]
-pub struct Text {
+pub(super) struct Text {
     pub at: Rect,
     pub content: String,
 }
 
 /// Printed sizes, in centimetres.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Size {
+pub(super) enum Size {
     Pair(f32, f32),
     Single(f32),
     /// A number with no unit, as printed.
@@ -28,16 +28,16 @@ pub enum Size {
 }
 
 impl Size {
-    pub fn area(self) -> f32 {
+    pub(super) fn area(self) -> f32 {
         match self {
-            Size::Pair(a, b) => a * b,
-            Size::Single(a) | Size::Bare(a) => a * a,
-            Size::Area(a) => a,
+            Self::Pair(a, b) => a * b,
+            Self::Single(a) | Self::Bare(a) => a * a,
+            Self::Area(a) => a,
         }
     }
 }
 
-pub struct TextReader {
+pub(super) struct TextReader {
     engine: OcrEngine,
 }
 
@@ -48,17 +48,22 @@ const GAP: usize = 6;
 const MOST: usize = 40;
 
 impl TextReader {
-    pub fn new(recognise: Vec<u8>) -> Result<TextReader, ModelError> {
+    pub(super) fn new(recognise: Vec<u8>) -> Result<Self, ModelError> {
         let model = Model::load(recognise).map_err(|e| ModelError(e.to_string()))?;
         let engine = OcrEngine::new(OcrEngineParams {
             recognition_model: Some(model),
             ..Default::default()
         });
-        Ok(TextReader { engine: engine.map_err(|e| ModelError(e.to_string()))? })
+        Ok(Self { engine: engine.map_err(|e| ModelError(e.to_string()))? })
     }
 
     /// Reads the text on the plan and some of what stands around it, more if sizes are lacking.
-    pub fn read(&self, image: &RgbImage, maps: &Maps, plan: Rect) -> Result<Vec<Text>, ReadError> {
+    pub(super) fn read(
+        &self,
+        image: &RgbImage,
+        maps: &Maps,
+        plan: Rect,
+    ) -> Result<Vec<Text>, ReadError> {
         let picture = Picture::new(image, 1.0);
         let tall = |r: &Rect| r.width().min(r.height());
         let legible = |r: &Rect| tall(r) * maps.frame.step >= 4.5;
@@ -123,7 +128,7 @@ struct Strip {
 }
 
 impl Strip {
-    fn cut(picture: &Picture, frame: Frame, at: &Rect, downward: bool) -> Strip {
+    fn cut(picture: &Picture, frame: Frame, at: &Rect, downward: bool) -> Self {
         let turn = match (upright(at), downward) {
             (false, _) => 0.0,
             (true, false) => -FRAC_PI_2,
@@ -156,7 +161,7 @@ impl Strip {
             let v = ((v - lo) / span).clamp(0.0, 1.0);
             ((if dark { 1.0 - v } else { v }) * 255.0) as u8
         });
-        Strip { width, pixels: pixels.collect() }
+        Self { width, pixels: pixels.collect() }
     }
 }
 
@@ -202,15 +207,15 @@ fn lines(mask: &Grid<bool>) -> Vec<Rect> {
 }
 
 impl Text {
-    pub fn center(&self) -> Point {
+    pub(super) fn center(&self) -> Point {
         self.at.center()
     }
 
-    pub fn kind(&self) -> Option<RoomKind> {
+    pub(super) fn kind(&self) -> Option<RoomKind> {
         room_kind(&self.content)
     }
 
-    pub fn sizes(&self) -> Vec<Size> {
+    pub(super) fn sizes(&self) -> Vec<Size> {
         sizes(&self.content)
     }
 }
@@ -398,7 +403,7 @@ fn tokens(text: &str) -> Vec<Token> {
 const FOOT: f32 = 30.48;
 
 /// Feet and inches whose foot mark was lost: 126 is 12'6", 910 is 9'10".
-pub fn squeezed(v: f32) -> Option<f32> {
+pub(super) fn squeezed(v: f32) -> Option<f32> {
     [10.0, 100.0].into_iter().find_map(|split| {
         let (feet, inch) = ((v / split).floor(), v % split);
         ((2.0..=40.0).contains(&feet) && inch < 12.0).then_some(feet * FOOT + inch * 2.54)
@@ -408,7 +413,7 @@ pub fn squeezed(v: f32) -> Option<f32> {
 /// A length and how it was written: centimetres, whether a unit was printed, tokens used.
 /// Whole metres from 20 up have lost their decimal point.
 fn length(t: &[Token]) -> Option<(f32, bool, usize)> {
-    use Token::*;
+    use Token::{Centimetre, Dash, Foot, Inch, Metre, Number, Smudge};
     let &Number(v, decimal) = t.first()? else { return None };
     match t.get(1..).unwrap_or_default() {
         [Foot, ..] if v >= 100.0 => squeezed(v).map(|v| (v, true, 2)),
@@ -434,7 +439,7 @@ fn length(t: &[Token]) -> Option<(f32, bool, usize)> {
 }
 
 fn sizes(text: &str) -> Vec<Size> {
-    use Token::*;
+    use Token::{Dash, Foot, Metre, Number, Smudge, Square, Times};
     let t = tokens(text);
     let room = 60.0..=2000.0;
     let mut out = Vec::new();

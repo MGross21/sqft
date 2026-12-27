@@ -10,7 +10,7 @@ const TYPICAL_AREA: f32 = 70e4;
 const GROSS: f32 = 1.12;
 
 /// A first scale, in centimetres per pixel, from door widths, bed lengths or the plan's extent.
-pub fn first_guess(doors: &[f32], beds: &[f32], extent: Rect) -> (f32, ScaleSource) {
+pub(super) fn first_guess(doors: &[f32], beds: &[f32], extent: Rect) -> (f32, ScaleSource) {
     let area = extent.width() * extent.height() * 0.8;
     let mut votes: Vec<f32> = doors.iter().map(|d| DOOR / d).collect();
     if doors.len() < 4 {
@@ -30,7 +30,9 @@ pub fn first_guess(doors: &[f32], beds: &[f32], extent: Rect) -> (f32, ScaleSour
 type Vote = (f32, f32);
 
 /// How much larger the plan should be than it is now, judging by the sizes printed on it.
-pub fn correction(plan: &Plan, texts: &[(Point, &Text)]) -> Option<f32> {
+const SPREAD: f32 = 0.035;
+
+pub(super) fn correction(plan: &Plan, texts: &[(Point, &Text)]) -> Option<f32> {
     let mut readings: Vec<Vec<Vote>> = Vec::new();
     let bounds = plan.bounds();
     let total = plan.area();
@@ -91,7 +93,6 @@ pub fn correction(plan: &Plan, texts: &[(Point, &Text)]) -> Option<f32> {
         };
         (open + (1.0 - open) * by_door) * by_area
     };
-    const SPREAD: f32 = 0.035;
     let support = |s: f32| -> Vec<(f32, f32)> {
         let near = |votes: &Vec<Vote>| {
             let weigh = |&(v, trust): &Vote| (trust * (-0.5 * ((v - s) / SPREAD).powi(2)).exp(), v);
@@ -130,7 +131,7 @@ fn spans(plan: &Plan, across_x: bool) -> Vec<(f32, f32)> {
     for w in &plan.walls {
         let ((au, av), (bu, bv)) = (on(w.a), on(w.b));
         if (au - bu).abs() < 0.2 * (av - bv).abs() {
-            let u = (au + bu) / 2.0;
+            let u = f32::midpoint(au, bu);
             stops.extend([u - w.thickness / 2.0, u, u + w.thickness / 2.0]);
         }
     }
@@ -141,7 +142,8 @@ fn spans(plan: &Plan, across_x: bool) -> Vec<(f32, f32)> {
         .enumerate()
         .flat_map(|(i, lo)| stops[i + 1..].iter().map(move |hi| ((lo + hi) / 2.0, hi - lo)));
     let openings = plan.openings.iter();
-    let openings = openings.map(|o| ((on(o.a).0 + on(o.b).0) / 2.0, (on(o.a).0 - on(o.b).0).abs()));
+    let openings =
+        openings.map(|o| (f32::midpoint(on(o.a).0, on(o.b).0), (on(o.a).0 - on(o.b).0).abs()));
     pairs.chain(openings).filter(|s| s.1 > 40.0).collect()
 }
 
@@ -199,7 +201,7 @@ fn pair_votes(room: &Room, at: Point, a: f32, b: f32) -> Vec<Vote> {
                 if clash < 0.25 {
                     let mixed = if i == j { 1.0 } else { 0.9 };
                     let fit = (-0.5 * (clash / 0.1).powi(2)).exp();
-                    votes.push(((p + q) / 2.0, trust * mixed * fit));
+                    votes.push((f32::midpoint(p, q), trust * mixed * fit));
                 }
                 votes.extend([(p, 0.25 * trust * trust), (q, 0.25 * trust * trust)]);
             }

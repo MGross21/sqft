@@ -7,7 +7,7 @@ type Row = [u64; WORDS];
 
 /// Where a person of a given width can walk, as one bit per cell.
 #[derive(Clone)]
-pub struct Walkable {
+pub(super) struct Walkable {
     origin: Point,
     cell: f32,
     radius: f32,
@@ -23,14 +23,14 @@ struct Run {
 
 /// Connected walkable areas.
 #[derive(Default)]
-pub struct Areas {
+pub(super) struct Areas {
     runs: Vec<Run>,
     first: Vec<u32>,
     main: u32,
 }
 
 impl Walkable {
-    pub fn new(field: &Field, radius: f32) -> Walkable {
+    pub(super) fn new(field: &Field, radius: f32) -> Self {
         let bounds = field.bounds();
         let cell = (bounds.width().max(bounds.height()) / SPAN as f32).max(10.0);
         let count = ((bounds.height() / cell).ceil() as usize).min(SPAN);
@@ -51,14 +51,14 @@ impl Walkable {
                 }
             }
         }
-        Walkable { origin: bounds.min, cell, radius, rows }
+        Self { origin: bounds.min, cell, radius, rows }
     }
 
-    pub fn reset(&mut self, from: &Walkable) {
+    pub(super) fn reset(&mut self, from: &Self) {
         self.rows.copy_from_slice(&from.rows);
     }
 
-    pub fn block(&mut self, r: &Rect, radius: f32) {
+    pub(super) fn block(&mut self, r: &Rect, radius: f32) {
         let r = r.grown(radius);
         let index = |v: f32, o: f32| ((v - o) / self.cell + 0.5).floor().clamp(0.0, SPAN as f32);
         let (x0, x1) =
@@ -79,11 +79,11 @@ impl Walkable {
         }
     }
 
-    pub fn radius(&self) -> f32 {
+    pub(super) const fn radius(&self) -> f32 {
         self.radius
     }
 
-    pub fn connect(&self, out: &mut Areas) {
+    pub(super) fn connect(&self, out: &mut Areas) {
         out.runs.clear();
         out.first.clear();
         let mut above = 0..0;
@@ -121,7 +121,7 @@ impl Walkable {
             .unwrap_or(0);
     }
 
-    pub fn reaches(&self, areas: &Areas, p: Point) -> bool {
+    pub(super) fn reaches(&self, areas: &Areas, p: Point) -> bool {
         let (x, y) = ((p.x - self.origin.x) / self.cell, (p.y - self.origin.y) / self.cell);
         if x < 0.0 || y < 0.0 || y as usize >= self.rows.len() {
             return false;
@@ -132,12 +132,12 @@ impl Walkable {
             .is_some_and(|i| x >= areas.runs[i as usize].start && areas.root(i) == areas.main)
     }
 
-    pub fn main_area(&self, areas: &Areas) -> f32 {
+    pub(super) fn main_area(&self, areas: &Areas) -> f32 {
         areas.runs.get(areas.main as usize).map_or(0.0, |r| r.size as f32) * self.cell * self.cell
     }
 
     /// Floor covered when the person sweeps over everywhere they can stand.
-    pub fn swept_area(&self, areas: &Areas) -> f32 {
+    pub(super) fn swept_area(&self, areas: &Areas) -> f32 {
         let reach = (self.radius / self.cell).floor() as usize;
         let mut covered = vec![false; SPAN * self.rows.len()];
         for y in 0..self.rows.len() {

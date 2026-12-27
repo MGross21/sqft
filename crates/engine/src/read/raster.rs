@@ -3,7 +3,7 @@ use image::RgbImage;
 
 /// Where a processed picture sits in the original: centre, turn, and original pixels per pixel.
 #[derive(Clone, Copy, Debug)]
-pub struct Frame {
+pub(super) struct Frame {
     pub center: Point,
     pub turn: f32,
     pub step: f32,
@@ -15,29 +15,35 @@ const MULTIPLE: usize = 32;
 
 impl Frame {
     /// Pixels on the long side for reading a plan.
-    pub const FULL: f32 = 832.0;
+    pub(super) const FULL: f32 = 832.0;
     /// Pixels on the long side for finding a plan.
     const GLANCE: f32 = 512.0;
 
-    pub fn whole(image: &RgbImage) -> Frame {
+    pub(super) fn whole(image: &RgbImage) -> Self {
         let (w, h) = (image.width() as f32, image.height() as f32);
-        Frame::around(pt(w / 2.0, h / 2.0), 0.0, w, h, Frame::GLANCE)
+        Self::around(pt(w / 2.0, h / 2.0), 0.0, w, h, Self::GLANCE)
     }
 
-    pub fn around(center: Point, turn: f32, width: f32, height: f32, long_side: f32) -> Frame {
+    pub(super) fn around(
+        center: Point,
+        turn: f32,
+        width: f32,
+        height: f32,
+        long_side: f32,
+    ) -> Self {
         let step = (width.max(height) / long_side).max(0.4);
         let round = |v: f32| ((v / step).ceil() as usize).div_ceil(MULTIPLE).max(1) * MULTIPLE;
-        Frame { center, turn, step, width: round(width), height: round(height) }
+        Self { center, turn, step, width: round(width), height: round(height) }
     }
 
-    pub fn to_image(self, p: Point) -> Point {
+    pub(super) fn to_image(self, p: Point) -> Point {
         let v = p - pt(self.width as f32, self.height as f32) * 0.5;
         let (s, c) = self.turn.sin_cos();
         self.center + pt(v.x * c - v.y * s, v.x * s + v.y * c) * self.step
     }
 
     /// Samples the picture in this frame; anything beyond its edge is paper.
-    pub fn sample(self, picture: &Picture) -> Vec<[f32; 3]> {
+    pub(super) fn sample(self, picture: &Picture) -> Vec<[f32; 3]> {
         let (w, h, shrink) = (picture.width, picture.height, picture.shrink);
         let at = |x: isize, y: isize| {
             let inside = (0..w as isize).contains(&x) && (0..h as isize).contains(&y);
@@ -69,7 +75,7 @@ impl Frame {
 }
 
 /// A picture shrunk by a whole factor, with values from 0 to 1.
-pub struct Picture {
+pub(super) struct Picture {
     shrink: usize,
     width: usize,
     height: usize,
@@ -80,7 +86,7 @@ pub struct Picture {
 
 impl Picture {
     /// Prepares a picture for sampling at about `step` original pixels per pixel.
-    pub fn new(image: &RgbImage, step: f32) -> Picture {
+    pub(super) fn new(image: &RgbImage, step: f32) -> Self {
         shrunk(image, step.floor().max(1.0) as usize)
     }
 }
@@ -98,7 +104,7 @@ fn shrunk(image: &RgbImage, by: usize) -> Picture {
                 for xx in x * by..(x + 1) * by {
                     let i = (yy * w + xx) * 3;
                     for (s, &v) in sum.iter_mut().zip(&raw[i..i + 3]) {
-                        *s += v as u32;
+                        *s += u32::from(v);
                     }
                 }
             }
@@ -116,47 +122,47 @@ fn shrunk(image: &RgbImage, by: usize) -> Picture {
 
 /// One value per pixel.
 #[derive(Clone, Debug)]
-pub struct Grid<T> {
+pub(super) struct Grid<T> {
     pub width: usize,
     pub height: usize,
     pub data: Vec<T>,
 }
 
 impl<T: Copy> Grid<T> {
-    pub fn new(width: usize, height: usize, value: T) -> Grid<T> {
-        Grid { width, height, data: vec![value; width * height] }
+    pub(super) fn new(width: usize, height: usize, value: T) -> Self {
+        Self { width, height, data: vec![value; width * height] }
     }
 
-    pub fn at(&self, x: usize, y: usize) -> T {
+    pub(super) fn at(&self, x: usize, y: usize) -> T {
         self.data[y * self.width + x]
     }
 
-    pub fn get(&self, x: f32, y: f32) -> Option<T> {
+    pub(super) fn get(&self, x: f32, y: f32) -> Option<T> {
         (x >= 0.0 && y >= 0.0 && x < self.width as f32 && y < self.height as f32)
             .then(|| self.at(x as usize, y as usize))
     }
 
-    pub fn set(&mut self, x: usize, y: usize, value: T) {
+    pub(super) fn set(&mut self, x: usize, y: usize, value: T) {
         self.data[y * self.width + x] = value;
     }
 
-    pub fn map<U>(&self, f: impl Fn(T) -> U) -> Grid<U> {
+    pub(super) fn map<U>(&self, f: impl Fn(T) -> U) -> Grid<U> {
         let data = self.data.iter().map(|&v| f(v)).collect();
         Grid { width: self.width, height: self.height, data }
     }
 
-    pub fn transposed(&self) -> Grid<T> {
+    pub(super) fn transposed(&self) -> Self {
         let mut data = Vec::with_capacity(self.data.len());
         for x in 0..self.width {
             data.extend((0..self.height).map(|y| self.at(x, y)));
         }
-        Grid { width: self.height, height: self.width, data }
+        Self { width: self.height, height: self.width, data }
     }
 }
 
 impl Grid<bool> {
     /// Eight-connected groups of set pixels.
-    pub fn groups(&self) -> Vec<Vec<(usize, usize)>> {
+    pub(super) fn groups(&self) -> Vec<Vec<(usize, usize)>> {
         let mut left = self.clone();
         let mut out = Vec::new();
         for y in 0..self.height {
@@ -185,7 +191,7 @@ impl Grid<bool> {
     }
 
     /// For every set pixel, the length of the horizontal run it belongs to.
-    pub fn runs(&self) -> Grid<u16> {
+    pub(super) fn runs(&self) -> Grid<u16> {
         let mut out = Grid::new(self.width, self.height, 0u16);
         for y in 0..self.height {
             let mut x = 0;
@@ -204,7 +210,7 @@ impl Grid<bool> {
     }
 
     /// The largest set rectangle as (x0, y0, x1, y1), ends excluded.
-    pub fn largest_rect(&self) -> Option<(usize, usize, usize, usize)> {
+    pub(super) fn largest_rect(&self) -> Option<(usize, usize, usize, usize)> {
         let mut heights = vec![0usize; self.width + 1];
         let mut best = (0, None);
         for y in 0..self.height {

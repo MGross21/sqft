@@ -17,7 +17,7 @@ struct Ray {
     seen: f32,
 }
 
-pub struct Sight<'a> {
+pub(super) struct Sight<'a> {
     room: &'a Room,
     map: &'a DepthMap,
     /// Fractions of the image.
@@ -29,17 +29,17 @@ pub struct Sight<'a> {
 }
 
 /// Position on the floor, turn, log sides, log height, log scale.
-pub type Pose = [f32; 7];
+pub(super) type Pose = [f32; 7];
 const STEP: Pose = [0.15, 0.15, 0.1, 0.2, 0.2, 0.2, 0.1];
 
-pub struct Fit {
+pub(super) struct Fit {
     pub cost: f32,
     /// Metres: width, depth, height.
     pub size: [f32; 3],
 }
 
 impl<'a> Sight<'a> {
-    pub fn new(room: &'a Room, map: &'a DepthMap, bounds: Rect) -> Option<Sight<'a>> {
+    pub(super) fn new(room: &'a Room, map: &'a DepthMap, bounds: Rect) -> Option<Self> {
         let mut rays = Vec::with_capacity(RAYS * RAYS);
         let eye = vec3(0.0, room.eye, 0.0);
         for i in 0..RAYS * RAYS {
@@ -75,7 +75,7 @@ impl<'a> Sight<'a> {
     }
 
     /// Whether the piece stands on something other than the floor.
-    pub fn raised(&self) -> bool {
+    pub(super) fn raised(&self) -> bool {
         let b = &self.bounds;
         let x = (b.center().x * self.map.width as f32) as usize;
         let y = ((b.max.y - 0.03 * b.height()) * self.map.height as f32) as usize;
@@ -157,7 +157,7 @@ impl<'a> Sight<'a> {
     }
 
     /// A pose to refine for each kind, tried from every plausible direction.
-    pub fn explore(&self, kind: Kind) -> Pose {
+    pub(super) fn explore(&self, kind: Kind) -> Pose {
         let (_, w, d, h) = kind.sizes()[0];
         let [w, d, h] = [w, d, h].map(|v| v * INCH / 100.0);
         let first = self.turn.unwrap_or(0.0);
@@ -173,7 +173,7 @@ impl<'a> Sight<'a> {
     }
 
     /// The most likely size given the pixels, the usual sizes of this kind and how people take photos.
-    pub fn fit(&self, kind: Kind, from: &Pose) -> Fit {
+    pub(super) fn fit(&self, kind: Kind, from: &Pose) -> Fit {
         let (pose, _) = minimize(*from, STEP, 160, |p| self.cost(p, kind));
         let (pose, cost) = minimize(pose, STEP.map(|s| s * 0.4), 100, |p| self.cost(p, kind));
         Fit { cost, size: size(&pose) }

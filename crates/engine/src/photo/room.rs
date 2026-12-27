@@ -1,7 +1,7 @@
 use super::space::{DepthMap, Vec3, vec3};
 
 /// Which way is up and where the floor is, in the depth map's own scale.
-pub struct Room {
+pub(super) struct Room {
     pub up: Vec3,
     /// Horizontal axes completing the frame with `up`.
     pub right: Vec3,
@@ -14,21 +14,21 @@ pub struct Room {
 const GRID: usize = 96;
 
 impl Room {
-    pub fn find(map: &DepthMap) -> Room {
+    pub(super) fn find(map: &DepthMap) -> Self {
         let normals = normals(map);
         let up = upright(&normals);
         let right = up.cross(vec3(0.0, 0.0, 1.0)).cross(up);
         let ahead = if right.length() > 0.2 { right.unit() } else { up.cross(vec3(1.0, 0.0, 0.0)) };
         let right = ahead.cross(up).unit();
         let eye = floor(&normals, up);
-        Room { up, right, ahead, eye, normals }
+        Self { up, right, ahead, eye, normals }
     }
 
-    pub fn to_floor(&self, p: Vec3) -> Vec3 {
+    pub(super) fn to_floor(&self, p: Vec3) -> Vec3 {
         vec3(p.dot(self.right), p.dot(self.up) + self.eye, p.dot(self.ahead))
     }
 
-    pub fn off_floor(&self, p: Vec3) -> Vec3 {
+    pub(super) fn off_floor(&self, p: Vec3) -> Vec3 {
         self.right * p.x + self.up * (p.y - self.eye) + self.ahead * p.z
     }
 }
@@ -104,7 +104,7 @@ fn floor(normals: &[(f32, f32, Vec3, Vec3)], up: Vec3) -> f32 {
         let band = 0.03 * d;
         let start = drops.partition_point(|v| *v < d - 2.0 * band);
         if i + 1 - start >= enough {
-            found = Some(drops[(start + i) / 2]);
+            found = Some(drops[usize::midpoint(start, i)]);
             break;
         }
     }

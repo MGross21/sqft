@@ -1,5 +1,6 @@
 use super::pen::{Color, Pen, Scatter};
 use sqft_engine::{Item, Kind, geometry::pt};
+use std::fmt::Write as _;
 
 pub const TONES: u8 = 6;
 
@@ -36,7 +37,7 @@ const LINEN: Color = Color(0xFBF8F1);
 const STEEL: Color = Color(0xB9C1C5);
 const INK: Color = Color(0x333C42);
 
-fn family(kind: Kind) -> &'static [u8] {
+const fn family(kind: Kind) -> &'static [u8] {
     match kind {
         Kind::Sofa | Kind::Sectional => &[0, 1, 2, 4],
         Kind::Armchair => &[3, 5, 1, 0],
@@ -78,7 +79,7 @@ struct Fabric {
     second: Color,
 }
 
-fn fabric(set: &[(u32, u32, u32); 6], tone: usize) -> Fabric {
+const fn fabric(set: &[(u32, u32, u32); 6], tone: usize) -> Fabric {
     let (main, accent, second) = set[tone];
     Fabric { main: Color(main), accent: Color(accent), second: Color(second) }
 }
@@ -236,18 +237,18 @@ fn glow(p: &mut Pen, x: f32, y: f32, r: f32) {
 
 fn lampshade(p: &mut Pen, x: f32, y: f32, r: f32, shade: Color) {
     p.circle(shade, x, y, r);
-    let pleats: String = (0..16)
-        .map(|i| {
-            let (s, c) = (i as f32 * std::f32::consts::TAU / 16.0).sin_cos();
-            format!(
-                "M{:.1} {:.1}L{:.1} {:.1}",
-                x + c * r * 0.52,
-                y + s * r * 0.52,
-                x + c * r * 0.93,
-                y + s * r * 0.93
-            )
-        })
-        .collect();
+    let mut pleats = String::new();
+    for i in 0..16 {
+        let (s, c) = (i as f32 * std::f32::consts::TAU / 16.0).sin_cos();
+        let _ = write!(
+            pleats,
+            "M{:.1} {:.1}L{:.1} {:.1}",
+            x + c * r * 0.52,
+            y + s * r * 0.52,
+            x + c * r * 0.93,
+            y + s * r * 0.93
+        );
+    }
     p.line(shade.dark(0.4), 0.3, 0.6, &pleats);
     p.circle(Color(0xFFF9E4), x, y, r * 0.46);
     p.circle(STEEL, x, y, r * 0.12);
@@ -299,7 +300,7 @@ fn grain(p: &mut Pen, w: f32, d: f32, wood: Color) {
         while x < long / 2.0 - 12.0 {
             let run = s.between(14.0, 46.0).min(long / 2.0 - 3.0 - x);
             let lift = s.between(-0.9, 0.9);
-            strokes += &format!("M{x:.1} {y:.1}q{:.1} {lift:.1} {run:.1} 0", run / 2.0);
+            let _ = write!(strokes, "M{x:.1} {y:.1}q{:.1} {lift:.1} {run:.1} 0", run / 2.0);
             x += run + s.between(5.0, 26.0);
         }
         y += s.between(3.4, 5.6);
@@ -401,7 +402,7 @@ fn bed(p: &mut Pen, w: f32, d: f32, c: &Fabric, wood: Color) {
     for s in sides {
         let small = (each * 0.68).min(52.0);
         p.at(s * (each / 2.0 + 1.0), row + deep * 0.36, s * 2.0, |p| {
-            pillow(p, small, small * 0.56, c.second)
+            pillow(p, small, small * 0.56, c.second);
         });
     }
     if two {
@@ -493,7 +494,7 @@ fn sofa(p: &mut Pen, w: f32, d: f32, c: &Fabric, seats: u32) {
         let cx = -inner / 2.0 + each * (i as f32 + 0.5);
         let front = y - 1.5;
         let start = -y + back - 2.0;
-        cushion(p, cx, (start + front) / 2.0, each - 0.8, front - start, 7.0, c.main);
+        cushion(p, cx, f32::midpoint(start, front), each - 0.8, front - start, 7.0, c.main);
         cushion(
             p,
             cx,
@@ -535,7 +536,7 @@ fn armchair(p: &mut Pen, w: f32, d: f32, c: &Fabric) {
         ),
     );
     let start = -y + back - 4.0;
-    cushion(p, 0.0, (start + y) / 2.0, w - 2.0 * arm - 1.0, y - start - 1.0, 9.0, c.main);
+    cushion(p, 0.0, f32::midpoint(start, y), w - 2.0 * arm - 1.0, y - start - 1.0, 9.0, c.main);
     p.shape(
         c.main.light(0.08),
         &format!(
@@ -580,7 +581,15 @@ fn sectional(p: &mut Pen, item: &Item, c: &Fabric) {
     p.rect(c.main.dark(0.06), 0.0, -y + 5.5, w - 3.0, 9.0, 4.5);
     let start = -y + back - 2.0;
     let (cl, cr) = (-x + arm + 1.5, -x + long - 1.0);
-    cushion(p, (cl + cr) / 2.0, (start + y - 2.0) / 2.0, cr - cl, y - 2.0 - start, 8.0, c.main);
+    cushion(
+        p,
+        f32::midpoint(cl, cr),
+        (start + y - 2.0) / 2.0,
+        cr - cl,
+        y - 2.0 - start,
+        8.0,
+        c.main,
+    );
     let seam = -y + deep;
     p.line(c.main.dark(0.5), 0.3, 0.8, &format!("M{:.1} {seam:.1}H{:.1}", cl + 3.0, cr - 3.0));
     let (from, to) = (cr, x - arm - 1.5);
@@ -590,10 +599,10 @@ fn sectional(p: &mut Pen, item: &Item, c: &Fabric) {
     let by = -y + 8.0 + (back - 6.0) / 2.0;
     for i in 0..n {
         let cx = from + each * (i as f32 + 0.5);
-        cushion(p, cx, (start + front) / 2.0, each - 0.8, front - start, 7.0, c.main);
+        cushion(p, cx, f32::midpoint(start, front), each - 0.8, front - start, 7.0, c.main);
         cushion(p, cx, by, each - 1.6, back - 3.0, 8.0, c.main.light(0.1));
     }
-    cushion(p, (cl + cr) / 2.0, by, cr - cl - 1.0, back - 3.0, 8.0, c.main.light(0.1));
+    cushion(p, f32::midpoint(cl, cr), by, cr - cl - 1.0, back - 3.0, 8.0, c.main.light(0.1));
     let side = (d - 5.0).min(deep + 10.0);
     cushion(p, -x + arm / 2.0 + 0.6, -y + side / 2.0 + 3.0, arm, side, 7.5, c.main.dark(0.05));
     cushion(p, x - arm / 2.0 - 0.6, -y + deep / 2.0 + 0.5, arm, deep - 5.0, 7.5, c.main.dark(0.05));
@@ -604,13 +613,13 @@ fn sectional(p: &mut Pen, item: &Item, c: &Fabric) {
     let throw = y - 30.0;
     if throw > seam - 6.0 {
         let wide = cr - cl + 1.0;
-        let mid = (cl + cr) / 2.0;
+        let mid = f32::midpoint(cl, cr);
         p.rect(c.second, mid, throw + 8.0, wide, 22.0, 2.0);
-        let fine: String = (0..4)
-            .map(|i| {
-                format!("M{:.1} {:.1}h{wide:.1}", mid - wide / 2.0, throw + 1.5 + i as f32 * 4.3)
-            })
-            .collect();
+        let mut fine = String::new();
+        for i in 0..4 {
+            let y = throw + 1.5 + i as f32 * 4.3;
+            let _ = write!(fine, "M{:.1} {y:.1}h{wide:.1}", mid - wide / 2.0);
+        }
         p.line(c.accent, 0.8, 1.1, &fine);
     }
     p.raw("</g>");
@@ -682,7 +691,10 @@ fn desk(p: &mut Pen, w: f32, d: f32, wood: Color) {
     p.shape(INK.light(0.12), &format!("M-16 {:.1}H16L17 {:.1}H-17Z", y - 15.0, y - 10.5));
     p.line(Color(0x9FC4DA), 0.9, 1.4, &format!("M-14.6 {:.1}H14.6", y - 11.8));
     p.rect(Color(0xCDD3D6), 0.0, y, 34.0, 21.0, 2.0);
-    let keys: String = (0..4).map(|r| format!("M-14 {:.1}H14", y - 7.5 + r as f32 * 2.6)).collect();
+    let mut keys = String::new();
+    for row in 0..4 {
+        let _ = write!(keys, "M-14 {:.1}H14", y - 7.5 + row as f32 * 2.6);
+    }
     p.line(INK, 0.75, 1.9, &keys);
     p.rect(Color(0xBEC5C9), 0.0, y + 6.4, 10.0, 5.2, 0.8);
     p.rect(LINEN, 24.0, y + 2.0, 5.0, 8.0, 2.5);
@@ -698,7 +710,7 @@ fn desk(p: &mut Pen, w: f32, d: f32, wood: Color) {
             p.line(INK, 0.35, 0.6, "M-5 -7H5M-5 -3.5H6M-5 0H3M-5 3.5H5.5");
         });
         p.at(-w * 0.27 + 13.0, d * 0.15, 14.0, |p| {
-            p.rect(Color(0xCB8F76), 0.0, 0.0, 1.6, 14.0, 0.8)
+            p.rect(Color(0xCB8F76), 0.0, 0.0, 1.6, 14.0, 0.8);
         });
         sprig(p, w / 2.0 - 15.0, -d / 2.0 + 14.0, 9.0, Color(0xCE8B69), Color(LEAVES[1]));
     }
@@ -831,7 +843,8 @@ fn plant(p: &mut Pen, r: f32, t: usize) {
                 if half > 0.15 {
                     for k in [0.35, 0.52, 0.68] {
                         let (y, out) = (l * k, r * half * 0.55);
-                        veins += &format!(
+                        let _ = write!(
+                            veins,
                             "M0 {y:.1}l{out:.1} {0:.1}M0 {y:.1}l{1:.1} {0:.1}",
                             l * 0.1,
                             -out
@@ -851,12 +864,11 @@ fn rug(p: &mut Pen, w: f32, d: f32, t: usize) {
     p.at(0.0, 0.0, if across { 0.0 } else { 90.0 }, |p| {
         let (x, y) = (l / 2.0, s / 2.0);
         let n = (s / 4.5) as u32;
-        let fringe: String = (0..=n)
-            .map(|i| {
-                let at = -y + 1.5 + (s - 3.0) * i as f32 / n as f32;
-                format!("M{:.1} {at:.1}h6M{:.1} {at:.1}h6", -x, x - 6.0)
-            })
-            .collect();
+        let mut fringe = String::new();
+        for i in 0..=n {
+            let at = -y + 1.5 + (s - 3.0) * i as f32 / n as f32;
+            let _ = write!(fringe, "M{:.1} {at:.1}h6M{:.1} {at:.1}h6", -x, x - 6.0);
+        }
         p.line(c.second.mix(LINEN, 0.6).dark(0.12), 1.0, 1.3, &fringe);
         p.rect(c.main, 0.0, 0.0, l - 10.0, s, 1.0);
         match t % 3 {
@@ -978,6 +990,6 @@ fn carton(p: &mut Pen, w: f32, d: f32) {
     p.flat(Color(0x3F93CB), 0.85, (0.0, 0.0), (w, 7.0), 0.0);
     let k = (d * 0.14).min(6.0);
     p.at(w / 2.0 - k * 2.0, d / 2.0 - k * 1.8, 0.0, |p| {
-        p.line(card.dark(0.5), 0.7, 0.9, &format!("M-3 {k:.1}V{0:.1}M-5 {1:.1}L-3 {0:.1}L-1 {1:.1}M3 {k:.1}V{0:.1}M1 {1:.1}L3 {0:.1}L5 {1:.1}", -k, -k + 2.2))
+        p.line(card.dark(0.5), 0.7, 0.9, &format!("M-3 {k:.1}V{0:.1}M-5 {1:.1}L-3 {0:.1}L-1 {1:.1}M3 {k:.1}V{0:.1}M1 {1:.1}L3 {0:.1}L5 {1:.1}", -k, -k + 2.2));
     });
 }

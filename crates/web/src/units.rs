@@ -14,49 +14,49 @@ impl Units {
     /// Rooms and walls: `12′ 4″` or `376 cm`.
     pub fn length(self, cm: f32) -> String {
         match self {
-            Units::Feet => {
+            Self::Feet => {
                 let inches = (cm / INCH).round() as i32;
                 format!("{}′ {}″", inches / 12, inches % 12)
             }
-            Units::Metric => format!("{} cm", cm.round()),
+            Self::Metric => format!("{} cm", cm.round()),
         }
     }
 
     /// Furniture, which shops list in inches.
     pub fn size(self, cm: f32) -> String {
         match self {
-            Units::Feet => format!("{}″", tidy(cm / INCH)),
-            Units::Metric => format!("{} cm", cm.round()),
+            Self::Feet => format!("{}″", tidy(cm / INCH)),
+            Self::Metric => format!("{} cm", cm.round()),
         }
     }
 
     pub fn size_value(self, cm: f32) -> String {
         match self {
-            Units::Feet => tidy(cm / INCH),
-            Units::Metric => cm.round().to_string(),
+            Self::Feet => tidy(cm / INCH),
+            Self::Metric => cm.round().to_string(),
         }
     }
 
-    pub fn size_name(self) -> &'static str {
+    pub const fn size_name(self) -> &'static str {
         match self {
-            Units::Feet => "in",
-            Units::Metric => "cm",
+            Self::Feet => "in",
+            Self::Metric => "cm",
         }
     }
 
     pub fn area(self, cm2: f32) -> String {
         match self {
-            Units::Feet => format!("{} sq ft", (cm2 / FOOT / FOOT).round()),
-            Units::Metric => format!("{:.1} m²", cm2 / 1e4),
+            Self::Feet => format!("{} sq ft", (cm2 / FOOT / FOOT).round()),
+            Self::Metric => format!("{:.1} m²", cm2 / 1e4),
         }
     }
 
     pub fn parse_length(self, text: &str) -> Option<f32> {
-        parse(text, if self == Units::Feet { FOOT } else { 1.0 })
+        parse(text, if self == Self::Feet { FOOT } else { 1.0 })
     }
 
     pub fn parse_size(self, text: &str) -> Option<f32> {
-        parse(text, if self == Units::Feet { INCH } else { 1.0 })
+        parse(text, if self == Self::Feet { INCH } else { 1.0 })
     }
 }
 

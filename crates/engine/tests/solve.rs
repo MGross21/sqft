@@ -1,6 +1,8 @@
+#![expect(clippy::unwrap_used, reason = "helpers fail the test they serve")]
+
 use sqft_engine::geometry::pt;
 use sqft_engine::solve::{Judge, Problem, Solver, evaluate, pick_varied};
-use sqft_engine::{Item, Kind, Layout, Placement, RoomKind};
+use sqft_engine::{Item, Kind, Layout, Placement, Plan, RoomKind};
 
 fn home(name: &str) -> Problem {
     let path = format!("{}/tests/homes/{name}.json", env!("CARGO_MANIFEST_DIR"));
@@ -131,7 +133,7 @@ fn variations_differ_and_best_leads() {
 fn empty_inputs_are_fine() {
     let problem = Problem { items: Vec::new(), ..home("studio") };
     assert!(solve(&problem, 1_000).best().placements.is_empty());
-    let problem = Problem { plan: Default::default(), ..home("studio") };
+    let problem = Problem { plan: Plan::default(), ..home("studio") };
     assert_eq!(solve(&problem, 1_000).best().left_out.len(), problem.items.len());
 }
 

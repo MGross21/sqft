@@ -16,8 +16,8 @@ pub struct Piece {
 }
 
 impl Piece {
-    pub fn new(item: Item, count: u32) -> Piece {
-        Piece { item, count, tone: None }
+    pub const fn new(item: Item, count: u32) -> Self {
+        Self { item, count, tone: None }
     }
 
     pub fn dressed(&self) -> Dressed {
@@ -34,11 +34,11 @@ impl Piece {
     }
 }
 
-fn copy_id(piece: u32, n: u32) -> u32 {
+const fn copy_id(piece: u32, n: u32) -> u32 {
     piece * 100 + n
 }
 
-pub fn piece_of(item: u32) -> u32 {
+pub const fn piece_of(item: u32) -> u32 {
     item / 100
 }
 

@@ -7,7 +7,7 @@ const LONGEST: f32 = 2400.0;
 
 pub fn png(app: App) {
     let layout = app.live.get_untracked().unwrap_or_default();
-    let view = app.plan.with_untracked(|p| p.bounds()).grown(50.0);
+    let view = app.plan.with_untracked(sqft_engine::Plan::bounds).grown(50.0);
     let svg = app
         .plan
         .with_untracked(|plan| draw::document(plan, &app.dressed.get_untracked(), &layout, view));
@@ -29,7 +29,13 @@ async fn save(svg: &str, w: u32, h: u32, name: String) -> Result<(), JsValue> {
     let url = Url::create_object_url_with_blob(&blob)?;
     let img = image::load(&url).await?;
     let (canvas, context) = image::canvas(w, h).ok_or(JsValue::NULL)?;
-    context.draw_image_with_html_image_element_and_dw_and_dh(&img, 0.0, 0.0, w as f64, h as f64)?;
+    context.draw_image_with_html_image_element_and_dw_and_dh(
+        &img,
+        0.0,
+        0.0,
+        f64::from(w),
+        f64::from(h),
+    )?;
     Url::revoke_object_url(&url)?;
     let done = Closure::once_into_js(move |blob: Option<Blob>| {
         let Some(url) = blob.and_then(|b| Url::create_object_url_with_blob(&b).ok()) else {

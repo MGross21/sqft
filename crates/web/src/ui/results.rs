@@ -1,6 +1,9 @@
 use super::parts::{Icon, icon};
 use crate::{draw, export, state::app};
 use leptos::{html, prelude::*};
+use sqft_engine::layout::Score;
+
+type Part = fn(&Score) -> f32;
 
 fn verdict(score: f32) -> &'static str {
     match score {
@@ -13,7 +16,7 @@ fn verdict(score: f32) -> &'static str {
 }
 
 #[component]
-pub fn Strip() -> impl IntoView {
+pub(super) fn Strip() -> impl IntoView {
     let app = app();
     let strip = NodeRef::<html::Div>::new();
     let frame = Memo::new(move |_| {
@@ -76,22 +79,22 @@ pub fn Strip() -> impl IntoView {
 }
 
 #[component]
-pub fn Report() -> impl IntoView {
+pub(super) fn Report() -> impl IntoView {
     let app = app();
-    let score = Memo::new(move |_| app.live.get().map(|l| l.score).unwrap_or_default());
+    let score = Memo::new(move |_| app.live.get().map_or_default(|l| l.score));
     let share = move || {
-        let whole = app.plan.with(|p| p.area()).max(1.0);
+        let whole = app.plan.with(sqft_engine::Plan::area).max(1.0);
         (score.get().open_area / whole * 100.0).round()
     };
     let left_out = move || {
-        let ids = app.live.get().map(|l| l.left_out).unwrap_or_default();
+        let ids = app.live.get().map_or_default(|l| l.left_out);
         app.items.with(|all| {
             let names = all.iter().filter(|i| ids.contains(&i.id)).map(|i| i.name.clone());
             names.collect::<Vec<_>>()
         })
     };
-    let meters = [
-        ("Walkways", (|s| s.flow) as fn(&sqft_engine::layout::Score) -> f32),
+    let meters: [(_, Part); 4] = [
+        ("Walkways", |s| s.flow),
         ("Comfort", |s| s.comfort),
         ("Balance", |s| s.balance),
         ("Openness", |s| s.openness),

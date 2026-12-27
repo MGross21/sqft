@@ -16,7 +16,7 @@ pub const PHOTO_MODELS: [&str; 2] = ["furniture.onnx", "depth.onnx"];
 pub struct PlanReader(read::PlanReader);
 
 impl PlanReader {
-    pub fn new([plan, text]: [Vec<u8>; 2]) -> Result<PlanReader, String> {
+    pub fn new([plan, text]: [Vec<u8>; 2]) -> Result<Self, String> {
         read::PlanReader::new(plan, text)
             .map(PlanReader)
             .map_err(|_| "The plan reader could not start. Reload the page and try again.".into())
@@ -32,7 +32,7 @@ impl PlanReader {
 pub struct Photographer(PhotoMeasurer);
 
 impl Photographer {
-    pub fn new([detector, depth]: [Vec<u8>; 2]) -> Result<Photographer, String> {
+    pub fn new([detector, depth]: [Vec<u8>; 2]) -> Result<Self, String> {
         PhotoMeasurer::new(detector, depth).map(Photographer).map_err(|e| e.to_string())
     }
 

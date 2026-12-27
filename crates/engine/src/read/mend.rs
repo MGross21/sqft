@@ -9,7 +9,7 @@ const CELL: usize = 2;
 const EDGE: usize = 3;
 
 /// Adds the bridges without which some floor would lie open to the outdoors.
-pub fn mend(drawing: &mut Drawing, maps: &Maps) {
+pub(super) fn mend(drawing: &mut Drawing, maps: &Maps) {
     if drawing.bridges.is_empty() {
         return;
     }
@@ -52,7 +52,7 @@ struct Yard {
 }
 
 impl Yard {
-    fn new(maps: &Maps) -> Yard {
+    fn new(maps: &Maps) -> Self {
         let (w, h) = (maps.class.width / CELL + 2 * EDGE, maps.class.height / CELL + 2 * EDGE);
         let mut floor = Grid::new(w, h, false);
         for y in EDGE..h - EDGE {
@@ -61,7 +61,7 @@ impl Yard {
                 floor.set(x, y, class != Class::Outside && !STRUCTURE.contains(&class));
             }
         }
-        Yard { floor, lines: Grid::new(w, h, 0) }
+        Self { floor, lines: Grid::new(w, h, 0) }
     }
 
     fn paint(&mut self, line: &Line, by: i16) {

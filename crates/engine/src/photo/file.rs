@@ -1,6 +1,6 @@
 use super::PhotoError;
 use exif::{In, Reader, Tag};
-use image::{DynamicImage, ImageDecoder, ImageReader, RgbImage};
+use image::{DynamicImage, ImageDecoder as _, ImageReader, RgbImage};
 use std::io::Cursor;
 
 /// Decodes a photo and turns it the way up it was taken.

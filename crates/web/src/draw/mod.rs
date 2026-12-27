@@ -5,10 +5,10 @@ mod pen;
 mod plan;
 
 pub use furniture::{TONES, default_tone, furniture, swatch};
-pub use plan::{DEFS, host, label_spot, opening, plan};
+pub use plan::{DEFS, host, label_spot, opening, plan, polygon};
 
 use sqft_engine::{Item, Kind, Layout, Plan, Rect};
-use std::fmt::Write;
+use std::fmt::Write as _;
 
 pub const STYLE: &str = include_str!("../../drawing.css");
 
@@ -20,7 +20,7 @@ pub struct Dressed {
 }
 
 /// Rugs under everything, chairs under tables, tall thin things on top.
-pub fn stacking(kind: Kind) -> u8 {
+pub const fn stacking(kind: Kind) -> u8 {
     match kind {
         Kind::Rug => 0,
         Kind::DiningChair | Kind::OfficeChair => 1,
@@ -41,7 +41,7 @@ pub fn arrangement(items: &[Dressed], layout: &Layout) -> String {
             r#"<g transform="translate({:.1} {:.1}) rotate({})">{}</g>"#,
             p.center.x,
             p.center.y,
-            p.turn as u32 * 90,
+            u32::from(p.turn) * 90,
             furniture(&d.item, d.tone)
         );
     }

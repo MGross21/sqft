@@ -1,5 +1,5 @@
 use sqft_engine::{Opening, OpeningKind, Plan, Point, Rect, Room, RoomKind, Wall, geometry::pt};
-use std::fmt::Write;
+use std::fmt::Write as _;
 
 pub const DEFS: &str = r##"<defs>
 <pattern id="wood" width="68" height="260" patternUnits="userSpaceOnUse"><rect class="plank-a" width="17" height="260"/><rect class="plank-b" x="34" width="17" height="70"/><rect class="plank-a" x="51" y="120" width="17" height="140"/><rect class="plank-b" x="17" y="150" width="17" height="110"/><path class="grain" d="M0 0V260M17 0V260M34 0V260M51 0V260M0 70H17M17 150H34M34 70H51M34 215H51M51 120H68"/></pattern>
@@ -11,7 +11,7 @@ pub const DEFS: &str = r##"<defs>
 <radialGradient id="glow"><stop offset="0" stop-color="#ffe9ae" stop-opacity=".85"/><stop offset=".45" stop-color="#ffe3a0" stop-opacity=".32"/><stop offset="1" stop-color="#ffe3a0" stop-opacity="0"/></radialGradient>
 </defs>"##;
 
-fn floor(kind: RoomKind) -> (&'static str, Option<&'static str>) {
+const fn floor(kind: RoomKind) -> (&'static str, Option<&'static str>) {
     match kind {
         RoomKind::Living | RoomKind::Dining | RoomKind::Hall | RoomKind::Office => {
             ("floor", Some("wood"))
@@ -24,8 +24,12 @@ fn floor(kind: RoomKind) -> (&'static str, Option<&'static str>) {
     }
 }
 
-fn polygon(points: &[Point]) -> String {
-    points.iter().map(|p| format!("{:.1},{:.1} ", p.x, p.y)).collect()
+pub fn polygon(points: &[Point]) -> String {
+    let mut out = String::new();
+    for p in points {
+        let _ = write!(out, "{:.1},{:.1} ", p.x, p.y);
+    }
+    out
 }
 
 fn band(a: Point, b: Point, half: f32) -> [Point; 4] {
@@ -76,7 +80,7 @@ fn reach(plan: &Plan, index: usize, end: Point) -> f32 {
     joins.map(|(_, w)| w.thickness / 2.0).fold(0.0, f32::max)
 }
 
-pub fn wall_pieces(plan: &Plan) -> Vec<[Point; 4]> {
+pub(super) fn wall_pieces(plan: &Plan) -> Vec<[Point; 4]> {
     let mut out = Vec::new();
     for (i, w) in plan.walls.iter().enumerate() {
         let dir = (w.b - w.a).unit();
@@ -115,7 +119,7 @@ pub fn wall_pieces(plan: &Plan) -> Vec<[Point; 4]> {
     out
 }
 
-pub fn floors(plan: &Plan) -> String {
+pub(super) fn floors(plan: &Plan) -> String {
     let mut s = String::new();
     for o in &plan.openings {
         let points = polygon(&band(o.a, o.b, thickness(plan, o) / 2.0));
@@ -132,12 +136,12 @@ pub fn floors(plan: &Plan) -> String {
     s
 }
 
-pub fn walls(plan: &Plan) -> String {
+pub(super) fn walls(plan: &Plan) -> String {
     let d: String = wall_pieces(plan).iter().map(|p| path(p)).collect();
     format!(r#"<path class="wall" d="{d}"/>"#)
 }
 
-pub fn openings(plan: &Plan) -> String {
+pub(super) fn openings(plan: &Plan) -> String {
     plan.openings.iter().map(|o| opening(o, thickness(plan, o))).collect()
 }
 
@@ -174,7 +178,7 @@ pub fn opening(o: &Opening, thick: f32) -> String {
 }
 
 /// Counters, tubs and other built-ins, dressed by the room they sit in.
-pub fn fixtures(plan: &Plan) -> String {
+pub(super) fn fixtures(plan: &Plan) -> String {
     let mut kitchen = Kitchen::default();
     let mut s = String::new();
     let mut order: Vec<&Rect> = plan.blocked.iter().collect();
@@ -291,7 +295,7 @@ fn fixture(b: &Rect, room: Option<&Room>, kitchen: &mut Kitchen) -> String {
         r#"<g transform="translate({:.1} {:.1}) rotate({})">{inner}</g>"#,
         c.x,
         c.y,
-        turn as u32 * 90
+        u32::from(turn) * 90
     )
 }
 

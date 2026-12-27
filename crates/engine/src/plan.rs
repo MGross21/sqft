@@ -48,31 +48,31 @@ pub enum RoomKind {
 }
 
 impl RoomKind {
-    pub const ALL: [RoomKind; 10] = [
-        RoomKind::Living,
-        RoomKind::Bedroom,
-        RoomKind::Kitchen,
-        RoomKind::Dining,
-        RoomKind::Bathroom,
-        RoomKind::Office,
-        RoomKind::Hall,
-        RoomKind::Closet,
-        RoomKind::Balcony,
-        RoomKind::Other,
+    pub const ALL: [Self; 10] = [
+        Self::Living,
+        Self::Bedroom,
+        Self::Kitchen,
+        Self::Dining,
+        Self::Bathroom,
+        Self::Office,
+        Self::Hall,
+        Self::Closet,
+        Self::Balcony,
+        Self::Other,
     ];
 
-    pub fn label(self) -> &'static str {
+    pub const fn label(self) -> &'static str {
         match self {
-            RoomKind::Living => "Living room",
-            RoomKind::Bedroom => "Bedroom",
-            RoomKind::Kitchen => "Kitchen",
-            RoomKind::Dining => "Dining room",
-            RoomKind::Bathroom => "Bathroom",
-            RoomKind::Office => "Office",
-            RoomKind::Hall => "Hall",
-            RoomKind::Closet => "Closet",
-            RoomKind::Balcony => "Balcony",
-            RoomKind::Other => "Room",
+            Self::Living => "Living room",
+            Self::Bedroom => "Bedroom",
+            Self::Kitchen => "Kitchen",
+            Self::Dining => "Dining room",
+            Self::Bathroom => "Bathroom",
+            Self::Office => "Office",
+            Self::Hall => "Hall",
+            Self::Closet => "Closet",
+            Self::Balcony => "Balcony",
+            Self::Other => "Room",
         }
     }
 }

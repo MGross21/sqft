@@ -1,0 +1,5 @@
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-unwrap-in-tests = true
+# `App` is a bundle of signals and is meant to be copied.
+pass-by-value-size-limit = 512

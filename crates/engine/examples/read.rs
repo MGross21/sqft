@@ -1,8 +1,8 @@
-use image::{GenericImageView, RgbImage};
+use image::{GenericImageView as _, RgbImage};
 use sqft_engine::read::PlanReader;
 use sqft_engine::{OpeningKind, Plan, RoomKind};
 use std::error::Error;
-use std::fmt::Write;
+use std::fmt::Write as _;
 use std::path::Path;
 use std::time::Instant;
 
@@ -49,7 +49,8 @@ fn main() -> Result<(), Box<dyn Error>> {
 fn flatten(picture: &image::DynamicImage) -> RgbImage {
     RgbImage::from_fn(picture.width(), picture.height(), |x, y| {
         let [r, g, b, a] = picture.get_pixel(x, y).0;
-        let on_white = |v: u8| ((v as u32 * a as u32 + 255 * (255 - a as u32)) / 255) as u8;
+        let on_white =
+            |v: u8| ((u32::from(v) * u32::from(a) + 255 * (255 - u32::from(a))) / 255) as u8;
         image::Rgb([on_white(r), on_white(g), on_white(b)])
     })
 }
@@ -156,7 +157,7 @@ fn draw(s: &mut String, plan: &Plan) -> std::fmt::Result {
     Ok(())
 }
 
-fn tint(kind: RoomKind) -> &'static str {
+const fn tint(kind: RoomKind) -> &'static str {
     match kind {
         RoomKind::Living => "#fde9c0",
         RoomKind::Bedroom => "#cfe3ff",
@@ -175,7 +176,7 @@ fn base64(bytes: &[u8]) -> String {
     const SET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len() * 4 / 3 + 4);
     for chunk in bytes.chunks(3) {
-        let n = chunk.iter().fold(0u32, |n, &b| n << 8 | b as u32) << (8 * (3 - chunk.len()));
+        let n = chunk.iter().fold(0u32, |n, &b| n << 8 | u32::from(b)) << (8 * (3 - chunk.len()));
         for i in 0..4 {
             let digit = SET[(n >> (18 - 6 * i)) as usize & 63] as char;
             out.push(if i <= chunk.len() { digit } else { '=' });

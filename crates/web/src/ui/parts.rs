@@ -5,7 +5,7 @@ use crate::{
 use leptos::{ev::Event, html, prelude::*};
 
 #[derive(Clone, Copy)]
-pub enum Icon {
+pub(super) enum Icon {
     Plus,
     Minus,
     Camera,
@@ -37,7 +37,7 @@ pub enum Icon {
     Eraser,
 }
 
-pub fn icon(which: Icon) -> impl IntoView {
+pub(super) fn icon(which: Icon) -> impl IntoView {
     let d = match which {
         Icon::Plus => "M10 4V16M4 10H16",
         Icon::Minus => "M4 10H16",
@@ -86,7 +86,7 @@ pub fn icon(which: Icon) -> impl IntoView {
 
 /// The piece drawn to fill a square, never larger than `least` centimetres would show it.
 #[component]
-pub fn Drawing(#[prop(into)] of: Signal<Dressed>, least: f32) -> impl IntoView {
+pub(super) fn Drawing(#[prop(into)] of: Signal<Dressed>, least: f32) -> impl IntoView {
     let frame = move || {
         let side = of.with(|d| d.item.width.max(d.item.depth)).max(least) * 1.08;
         format!("{} {} {side} {side}", -side / 2.0, -side / 2.0)
@@ -102,7 +102,7 @@ pub fn Drawing(#[prop(into)] of: Signal<Dressed>, least: f32) -> impl IntoView {
 }
 
 #[component]
-pub fn SizeInput(
+pub(super) fn SizeInput(
     label: &'static str,
     #[prop(into)] value: Signal<f32>,
     #[prop(into)] on_change: Callback<f32>,

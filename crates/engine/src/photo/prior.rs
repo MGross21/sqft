@@ -1,7 +1,7 @@
 use crate::item::{INCH, Kind};
 
 /// How far real pieces stray from the listed sizes, as log deviations of width, depth and height.
-fn spread(kind: Kind) -> [f32; 3] {
+const fn spread(kind: Kind) -> [f32; 3] {
     match kind {
         Kind::Bed => [0.08, 0.07, 0.8],
         Kind::Nightstand => [0.2, 0.2, 0.2],
@@ -36,12 +36,12 @@ fn strain(kind: Kind, size: [f32; 3], listed: [f32; 3]) -> f32 {
 }
 
 /// How unlikely a size in metres is for this kind, as twice a negative log likelihood.
-pub fn surprise(kind: Kind, size: [f32; 3]) -> f32 {
+pub(super) fn surprise(kind: Kind, size: [f32; 3]) -> f32 {
     let volume: f32 = spread(kind).iter().map(|s| 2.0 * s.ln()).sum();
     listed(kind).map(|l| strain(kind, size, l)).fold(f32::INFINITY, f32::min) + volume
 }
 
-pub fn nearest_listed(kind: Kind, size: [f32; 3]) -> [f32; 3] {
+pub(super) fn nearest_listed(kind: Kind, size: [f32; 3]) -> [f32; 3] {
     listed(kind)
         .min_by(|a, b| strain(kind, size, *a).total_cmp(&strain(kind, size, *b)))
         .unwrap_or(size)

@@ -119,7 +119,7 @@ pub fn snap(plan: &Plan, p: Point, start: Option<Point>, slack: f32) -> Point {
     let ends = plan.walls.iter().flat_map(|w| [w.a, w.b]).chain(start);
     let near = |v: f32, of: &dyn Fn(Point) -> f32| {
         let best = ends.clone().map(of).min_by(|a, b| (a - v).abs().total_cmp(&(b - v).abs()));
-        best.filter(|b| (b - v).abs() < slack).unwrap_or((v / 5.0).round() * 5.0)
+        best.filter(|b| (b - v).abs() < slack).unwrap_or_else(|| (v / 5.0).round() * 5.0)
     };
     pt(near(p.x, &|e| e.x), near(p.y, &|e| e.y))
 }
@@ -172,7 +172,7 @@ pub fn add_room(plan: &mut Plan, a: Point, b: Point) {
     }
 }
 
-pub fn opening_width(kind: OpeningKind) -> f32 {
+pub const fn opening_width(kind: OpeningKind) -> f32 {
     match kind {
         OpeningKind::Door => 81.0,
         OpeningKind::Sliding => 150.0,
@@ -199,7 +199,7 @@ pub fn opening_at(plan: &Plan, kind: OpeningKind, p: Point, slack: f32) -> Optio
 }
 
 /// Cycles a door through its four hinge and swing positions.
-pub fn flip(o: &mut Opening) {
+pub const fn flip(o: &mut Opening) {
     if !o.swings_right {
         (o.a, o.b) = (o.b, o.a);
     }

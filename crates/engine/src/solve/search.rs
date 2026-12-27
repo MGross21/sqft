@@ -31,7 +31,7 @@ pub struct Solver {
 }
 
 impl Solver {
-    pub fn new(problem: &Problem, seed: u64) -> Solver {
+    pub fn new(problem: &Problem, seed: u64) -> Self {
         let judge = Judge::new(&problem.plan, &problem.items);
         let mut fixed: Bodies = vec![None; problem.items.len()];
         for p in &problem.pinned {
@@ -40,7 +40,7 @@ impl Solver {
             }
         }
         let cost = judge.cost(&fixed);
-        Solver {
+        Self {
             rng: fastrand::Rng::with_seed(seed),
             pinned: fixed.iter().map(Option::is_some).collect(),
             now: fixed.clone(),
@@ -60,11 +60,11 @@ impl Solver {
         }
     }
 
-    pub fn judge(&self) -> &Judge {
+    pub const fn judge(&self) -> &Judge {
         &self.judge
     }
 
-    fn cycle_length(&self) -> u32 {
+    const fn cycle_length(&self) -> u32 {
         8_000 + 1_500 * self.now.len() as u32
     }
 
@@ -272,8 +272,12 @@ impl Solver {
                 homeless.push(j);
             }
         }
-        homeless.iter().for_each(|&j| self.trial[j] = None);
-        homeless.into_iter().for_each(|j| self.resettle(j));
+        for &j in &homeless {
+            self.trial[j] = None;
+        }
+        for j in homeless {
+            self.resettle(j);
+        }
         true
     }
 

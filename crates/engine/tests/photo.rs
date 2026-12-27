@@ -1,4 +1,6 @@
-use image::{ExtendedColorType, ImageEncoder, Rgb, RgbImage, codecs::jpeg::JpegEncoder};
+#![expect(clippy::unwrap_used, reason = "helpers fail the test they serve")]
+
+use image::{ExtendedColorType, ImageEncoder as _, Rgb, RgbImage, codecs::jpeg::JpegEncoder};
 use sqft_engine::Kind;
 use sqft_engine::photo::{Measured, PhotoError, PhotoMeasurer, focal_35mm, open};
 use std::fs;
@@ -17,11 +19,15 @@ fn jpeg(image: &RgbImage, outer: &[(u16, u16)], inner: &[(u16, u16)]) -> Vec<u8>
     let mut tiff = b"II\x2a\0\x08\0\0\0".to_vec();
     let inner_at = 8 + 2 + 12 * (outer.len() as u32 + 1) + 4;
     tiff.extend((outer.len() as u16 + 1).to_le_bytes());
-    outer.iter().for_each(|(t, v)| tiff.extend(entry(*t, 3, *v as u32)));
+    for &(tag, value) in outer {
+        tiff.extend(entry(tag, 3, value.into()));
+    }
     tiff.extend(entry(0x8769, 4, inner_at));
     tiff.extend([0; 4]);
     tiff.extend((inner.len() as u16).to_le_bytes());
-    inner.iter().for_each(|(t, v)| tiff.extend(entry(*t, 3, *v as u32)));
+    for &(tag, value) in inner {
+        tiff.extend(entry(tag, 3, value.into()));
+    }
     tiff.extend([0; 4]);
 
     let mut out = Vec::new();

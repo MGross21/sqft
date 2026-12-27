@@ -60,7 +60,7 @@ impl Body {
     }
 }
 
-pub type Bodies = Vec<Option<Body>>;
+pub(super) type Bodies = Vec<Option<Body>>;
 
 #[derive(Clone, Copy, Default)]
 struct Piece {
@@ -92,22 +92,22 @@ const ILLEGAL: f32 = 25.0;
 const OPENNESS: f32 = 12.0;
 const BARE_ROOM: f32 = 5.0;
 
-pub fn is_flat(kind: Kind) -> bool {
+pub(super) fn is_flat(kind: Kind) -> bool {
     kind == Kind::Rug
 }
 
-pub fn clash(a: &Body, b: &Body) -> bool {
+pub(super) fn clash(a: &Body, b: &Body) -> bool {
     a.bounds.overlap(&b.bounds) > 0.0
         && a.parts()
             .iter()
             .any(|p| b.parts().iter().any(|q| p.grown(-0.5).overlap(&q.grown(-0.5)) > 0.0))
 }
 
-fn movable(kind: Kind) -> bool {
+const fn movable(kind: Kind) -> bool {
     matches!(kind, Kind::DiningChair | Kind::OfficeChair)
 }
 
-fn grouping_weight(kind: Kind) -> f32 {
+const fn grouping_weight(kind: Kind) -> f32 {
     match kind {
         Kind::TvStand => 6.0,
         Kind::OfficeChair => 5.0,
@@ -118,7 +118,7 @@ fn grouping_weight(kind: Kind) -> f32 {
 }
 
 impl Judge {
-    pub fn new(plan: &Plan, items: &[Item]) -> Judge {
+    pub fn new(plan: &Plan, items: &[Item]) -> Self {
         let field = Field::new(plan);
         let items = items.to_vec();
         let zones = items.iter().map(zones).collect();
@@ -173,7 +173,7 @@ impl Judge {
         };
         let anchor =
             |i: &&Item| matches!(i.kind, Kind::Bed | Kind::Sofa | Kind::Sectional | Kind::Desk);
-        Judge {
+        Self {
             main_rooms: (0..field.rooms.len()).filter(main).collect(),
             anchor_pieces: items.iter().filter(anchor).count(),
             bedrooms: field.rooms.iter().filter(|r| r.kind == RoomKind::Bedroom).count(),
@@ -279,14 +279,14 @@ impl Judge {
             return cost;
         }
         let mut flow = self.walk(bodies);
-        if cost + self.flow_cost(&flow) > limit {
-            return cost + self.flow_cost(&flow);
+        if cost + Self::flow_cost(&flow) > limit {
+            return cost + Self::flow_cost(&flow);
         }
         self.stroll(bodies, &mut flow);
-        cost + self.flow_cost(&flow) + OPENNESS * (1.0 - flow.open)
+        cost + Self::flow_cost(&flow) + OPENNESS * (1.0 - flow.open)
     }
 
-    fn flow_cost(&self, flow: &Flow) -> f32 {
+    fn flow_cost(flow: &Flow) -> f32 {
         flow.cut_doors as f32 * 12.0
             + flow.unreachable.len() as f32 * 6.0
             + flow.tight_doors as f32 * 0.8
@@ -636,7 +636,7 @@ impl Judge {
         let ease = |cost: f32| (-cost).exp();
         let comfort = ease((sum.crowding + sum.grouping + sum.glare) / n / 1.6);
         let balance = ease((self.balance(bodies) + sum.position) / n / 1.6);
-        let walk = ease(self.flow_cost(&flow) / 10.0);
+        let walk = ease(Self::flow_cost(&flow) / 10.0);
         let cost = self.cost(bodies);
         Layout {
             placements,

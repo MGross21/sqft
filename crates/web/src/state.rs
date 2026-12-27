@@ -68,7 +68,7 @@ pub fn app() -> App {
 }
 
 impl App {
-    pub fn new() -> App {
+    pub fn new() -> Self {
         let pieces = RwSignal::new(data::load::<Vec<Piece>>("pieces").unwrap_or_default());
         let night = window()
             .match_media("(prefers-color-scheme: dark)")
@@ -78,7 +78,7 @@ impl App {
         let dressed = Memo::new(move |_| {
             pieces.with(|p| p.iter().flat_map(Piece::copies).collect::<Vec<_>>())
         });
-        let app = App {
+        let app = Self {
             units: RwSignal::new(data::load("units").unwrap_or_default()),
             dark: RwSignal::new(data::load("dark").unwrap_or(night)),
             pieces,
@@ -185,9 +185,16 @@ impl App {
         self.homes.with_untracked(|homes| {
             let taken = |n: &str| homes.iter().any(|h| h.name == n);
             if !taken(name) {
-                return name.to_string();
+                return name.to_owned();
             }
-            (2..).map(|i| format!("{name} {i}")).find(|n| !taken(n)).unwrap_or_default()
+            let mut i = 2;
+            loop {
+                let next = format!("{name} {i}");
+                if !taken(&next) {
+                    return next;
+                }
+                i += 1;
+            }
         })
     }
 
@@ -452,7 +459,7 @@ impl App {
                 .map(|r| {
                     let name = r.kind.label();
                     if same(r.kind) == 1 {
-                        return name.to_string();
+                        return name.to_owned();
                     }
                     let n = seen.entry(name).or_default();
                     *n += 1;
@@ -464,7 +471,7 @@ impl App {
 }
 
 impl Default for App {
-    fn default() -> App {
-        App::new()
+    fn default() -> Self {
+        Self::new()
     }
 }

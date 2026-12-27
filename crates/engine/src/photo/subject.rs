@@ -12,7 +12,7 @@ const MOST: usize = 5;
 const OPINION: f32 = 4.0;
 const CEILING: f32 = 3.0;
 
-pub fn measure(seen: &[Seen], map: &DepthMap, width: f32, height: f32) -> Vec<Measured> {
+pub(super) fn measure(seen: &[Seen], map: &DepthMap, width: f32, height: f32) -> Vec<Measured> {
     let room = Room::find(map);
     subjects(seen)
         .into_iter()
@@ -96,6 +96,7 @@ fn subjects(seen: &[Seen]) -> Vec<(&Seen, f32)> {
 
 /// What stands around a piece hints at its use.
 fn company(kind: Kind, subject: &Seen, seen: &[Seen]) -> f32 {
+    use class::{BED, BOOK, CHAIR, KEYBOARD, LAPTOP, SCREEN};
     let b = &subject.bounds;
     let count = |classes: &[usize], place: &dyn Fn(&Rect) -> bool| {
         seen.iter()
@@ -109,7 +110,6 @@ fn company(kind: Kind, subject: &Seen, seen: &[Seen]) -> f32 {
     let within = |o: &Rect| b.contains(o.center());
     let beside = |o: &Rect| b.grown(b.width() * 0.4).overlap(o) > 0.0;
     let yes = |found: bool| if found { 3.0 } else { 1.0 };
-    use class::*;
     match kind {
         Kind::TvStand => yes(count(&[SCREEN], &above) > 0),
         Kind::Bookshelf => yes(count(&[BOOK], &within) > 1),

@@ -11,29 +11,29 @@ const SIDE: usize = 640;
 const LEAST: f32 = 0.3;
 
 /// Objects365 class numbers that matter here.
-pub mod class {
-    pub const CHAIR: usize = 3;
-    pub const LAMP: usize = 7;
-    pub const DESK: usize = 10;
-    pub const CABINET: usize = 13;
-    pub const BOOK: usize = 19;
-    pub const STORAGE_BOX: usize = 21;
-    pub const BENCH: usize = 25;
-    pub const PLANT: usize = 26;
-    pub const SCREEN: usize = 38;
-    pub const STOOL: usize = 48;
-    pub const COUCH: usize = 51;
-    pub const CARPET: usize = 61;
-    pub const LAPTOP: usize = 74;
-    pub const BED: usize = 76;
-    pub const DINING_TABLE: usize = 99;
-    pub const KEYBOARD: usize = 107;
-    pub const NIGHTSTAND: usize = 122;
-    pub const FRIDGE: usize = 134;
-    pub const PIANO: usize = 143;
-    pub const COFFEE_TABLE: usize = 168;
-    pub const SIDE_TABLE: usize = 169;
-    pub const WASHER: usize = 221;
+pub(super) mod class {
+    pub(in crate::photo) const CHAIR: usize = 3;
+    pub(in crate::photo) const LAMP: usize = 7;
+    pub(in crate::photo) const DESK: usize = 10;
+    pub(in crate::photo) const CABINET: usize = 13;
+    pub(in crate::photo) const BOOK: usize = 19;
+    pub(in crate::photo) const STORAGE_BOX: usize = 21;
+    pub(in crate::photo) const BENCH: usize = 25;
+    pub(in crate::photo) const PLANT: usize = 26;
+    pub(in crate::photo) const SCREEN: usize = 38;
+    pub(in crate::photo) const STOOL: usize = 48;
+    pub(in crate::photo) const COUCH: usize = 51;
+    pub(in crate::photo) const CARPET: usize = 61;
+    pub(in crate::photo) const LAPTOP: usize = 74;
+    pub(in crate::photo) const BED: usize = 76;
+    pub(in crate::photo) const DINING_TABLE: usize = 99;
+    pub(in crate::photo) const KEYBOARD: usize = 107;
+    pub(in crate::photo) const NIGHTSTAND: usize = 122;
+    pub(in crate::photo) const FRIDGE: usize = 134;
+    pub(in crate::photo) const PIANO: usize = 143;
+    pub(in crate::photo) const COFFEE_TABLE: usize = 168;
+    pub(in crate::photo) const SIDE_TABLE: usize = 169;
+    pub(in crate::photo) const WASHER: usize = 221;
 }
 
 /// What each class can turn out to be, and how readily.
@@ -77,19 +77,19 @@ const MEANINGS: &[(usize, &[(Kind, f32)])] = &[
 ];
 
 /// One box with the score of every class.
-pub struct Seen {
+pub(super) struct Seen {
     /// Fractions of the image.
     pub bounds: Rect,
     scores: Vec<f32>,
 }
 
 impl Seen {
-    pub fn score(&self, class: usize) -> f32 {
+    pub(super) fn score(&self, class: usize) -> f32 {
         self.scores[class]
     }
 
     /// The kinds of furniture this may be, each with its likelihood.
-    pub fn kinds(&self) -> Vec<(Kind, f32)> {
+    pub(super) fn kinds(&self) -> Vec<(Kind, f32)> {
         let mut kinds: Vec<(Kind, f32)> = Vec::new();
         for (class, meanings) in MEANINGS {
             for (kind, share) in *meanings {
@@ -104,18 +104,18 @@ impl Seen {
     }
 
     /// The best furniture score, when it beats the threshold.
-    pub fn subject(&self) -> Option<f32> {
+    pub(super) fn subject(&self) -> Option<f32> {
         let best = MEANINGS.iter().map(|m| self.scores[m.0]).fold(0.0, f32::max);
         (best >= LEAST).then_some(best)
     }
 }
 
-pub struct Detector {
+pub(super) struct Detector {
     pub model: Model,
 }
 
 impl Detector {
-    pub fn run(&self, image: &RgbImage) -> Result<Vec<Seen>, PhotoError> {
+    pub(super) fn run(&self, image: &RgbImage) -> Result<Vec<Seen>, PhotoError> {
         let input = pixels(image, SIDE, SIDE);
         let failed = |e: String| PhotoError::Model(e);
         let outputs = [self.model.output_ids()[0], self.model.output_ids()[1]];
@@ -141,15 +141,15 @@ impl Detector {
     }
 }
 
-pub fn alike(a: &Rect, b: &Rect) -> f32 {
+pub(super) fn alike(a: &Rect, b: &Rect) -> f32 {
     let both = a.overlap(b);
     both / (a.width() * a.height() + b.width() * b.height() - both).max(1e-6)
 }
 
-pub fn pixels(image: &RgbImage, width: usize, height: usize) -> NdTensor<f32, 4> {
+pub(super) fn pixels(image: &RgbImage, width: usize, height: usize) -> NdTensor<f32, 4> {
     let small = image::imageops::resize(image, width as u32, height as u32, FilterType::Triangle);
     let raw = small.as_raw();
     NdTensor::from_fn([1, 3, height, width], |[_, c, y, x]| {
-        raw[(y * width + x) * 3 + c] as f32 / 255.0
+        f32::from(raw[(y * width + x) * 3 + c]) / 255.0
     })
 }

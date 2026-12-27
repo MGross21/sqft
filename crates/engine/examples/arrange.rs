@@ -2,15 +2,15 @@
 use sqft_engine::plan::OpeningKind;
 use sqft_engine::solve::{Problem, Solver, pick_varied};
 use sqft_engine::{Kind, Layout, Point};
-use std::fmt::Write;
+use std::error::Error;
+use std::fmt::Write as _;
 use std::time::{Duration, Instant};
 
-fn main() {
+fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = std::env::args().collect();
-    let problem: Problem =
-        serde_json::from_str(&std::fs::read_to_string(&args[1]).unwrap()).unwrap();
-    let seconds: f32 = args.get(3).map_or(2.0, |s| s.parse().unwrap());
-    let threads = args.get(4).map_or(8, |s| s.parse().unwrap());
+    let problem: Problem = serde_json::from_str(&std::fs::read_to_string(&args[1])?)?;
+    let seconds: f32 = args.get(3).map_or(Ok(2.0), |s| s.parse())?;
+    let threads = args.get(4).map_or(Ok(8), |s| s.parse())?;
     let runs: Vec<(u32, Vec<Layout>)> = std::thread::scope(|s| {
         let work = |seed| {
             let problem = &problem;
@@ -25,8 +25,11 @@ fn main() {
             })
         };
         let handles: Vec<_> = (0..threads).map(work).collect();
-        handles.into_iter().map(|h| h.join().unwrap()).collect()
-    });
+        handles
+            .into_iter()
+            .map(|h| h.join().map_err(|_| "a solver panicked"))
+            .collect::<Result<_, _>>()
+    })?;
     let steps: u32 = runs.iter().map(|r| r.0).sum();
     let all: Vec<Layout> = runs.into_iter().flat_map(|r| r.1).collect();
     println!(
@@ -49,7 +52,8 @@ fn main() {
             s.notes
         );
     }
-    std::fs::write(&args[2], sheet(&problem, &picked)).unwrap();
+    std::fs::write(&args[2], sheet(&problem, &picked))?;
+    Ok(())
 }
 
 fn sheet(problem: &Problem, layouts: &[Layout]) -> String {
@@ -90,11 +94,11 @@ fn sheet(problem: &Problem, layouts: &[Layout]) -> String {
                 r.height()
             );
         }
-        let find = |id| problem.items.iter().find(|i| i.id == id).unwrap();
+        let find = |id| problem.items.iter().find(|i| i.id == id);
         let mut order = layout.placements.clone();
-        order.sort_by_key(|p| find(p.item).kind != Kind::Rug);
+        order.sort_by_key(|p| find(p.item).is_some_and(|i| i.kind != Kind::Rug));
         for p in order {
-            let item = find(p.item);
+            let Some(item) = find(p.item) else { continue };
             let fill = if item.kind == Kind::Rug { "#e6d3c0" } else { "#a9c3b1" };
             for r in item.footprint(p.center, p.turn) {
                 let _ = write!(

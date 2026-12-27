@@ -1,4 +1,4 @@
-use image::{RgbImage, RgbaImage, buffer::ConvertBuffer};
+use image::{RgbImage, RgbaImage, buffer::ConvertBuffer as _};
 use js_sys::{Array, Uint8Array};
 use sqft_web::{
     engine::{PHOTO_MODELS, PLAN_MODELS, Photographer, PlanReader},
@@ -20,7 +20,7 @@ struct Eyes {
 fn main() {
     let eyes: Rc<RefCell<Eyes>> = Rc::default();
     let receive = Closure::<dyn Fn(MessageEvent)>::new(move |e: MessageEvent| {
-        let eyes = eyes.clone();
+        let eyes = Rc::clone(&eyes);
         spawn_local(async move {
             let answer = look(&eyes, &Array::from(&e.data())).await;
             tell(&answer.unwrap_or_else(FromVision::Failed));
@@ -54,26 +54,24 @@ async fn look(eyes: &RefCell<Eyes>, ask: &Array) -> Result<FromVision, String> {
     match what {
         Look::Plan => {
             let ready = eyes.borrow().plans.clone();
-            let reader = match ready {
-                Some(r) => r,
-                None => {
-                    let r = Rc::new(PlanReader::new(fetch_all(PLAN_MODELS).await?)?);
-                    eyes.borrow_mut().plans = Some(r.clone());
-                    r
-                }
+            let reader = if let Some(r) = ready {
+                r
+            } else {
+                let r = Rc::new(PlanReader::new(fetch_all(PLAN_MODELS).await?)?);
+                eyes.borrow_mut().plans = Some(Rc::clone(&r));
+                r
             };
             tell(&FromVision::Thinking);
             reader.read(&picture)
         }
         Look::Photo => {
             let ready = eyes.borrow().photos.clone();
-            let measurer = match ready {
-                Some(m) => m,
-                None => {
-                    let m = Rc::new(Photographer::new(fetch_all(PHOTO_MODELS).await?)?);
-                    eyes.borrow_mut().photos = Some(m.clone());
-                    m
-                }
+            let measurer = if let Some(m) = ready {
+                m
+            } else {
+                let m = Rc::new(Photographer::new(fetch_all(PHOTO_MODELS).await?)?);
+                eyes.borrow_mut().photos = Some(Rc::clone(&m));
+                m
             };
             tell(&FromVision::Thinking);
             let file = Uint8Array::new(&ask.get(4)).to_vec();

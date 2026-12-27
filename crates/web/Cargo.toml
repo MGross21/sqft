@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
+publish.workspace = true
 default-run = "sqft"
 
 [[bin]]
@@ -37,3 +38,6 @@ features = [
   "ReadableStreamDefaultReader", "ResizeObserver", "Response", "ScrollIntoViewOptions", "ScrollLogicalPosition", "Storage", "Url", "WheelEvent", "Window",
   "Worker", "WorkerGlobalScope",
 ]
+
+[lints]
+workspace = true

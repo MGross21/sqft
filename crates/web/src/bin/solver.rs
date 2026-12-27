@@ -24,7 +24,7 @@ fn main() {
     let tick: Rc<RefCell<Option<Function>>> = Rc::default();
     let work = Closure::<dyn Fn()>::new({
         let (scope, job, tick, ticking) =
-            (scope.clone(), job.clone(), tick.clone(), ticking.clone());
+            (scope.clone(), Rc::clone(&job), Rc::clone(&tick), Rc::clone(&ticking));
         move || {
             let mut slot = job.borrow_mut();
             let Some(job) = slot.as_mut() else { return ticking.set(false) };

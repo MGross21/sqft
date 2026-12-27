@@ -27,58 +27,58 @@ pub enum Kind {
 }
 
 impl Kind {
-    pub const ALL: [Kind; 20] = [
-        Kind::Bed,
-        Kind::Nightstand,
-        Kind::Dresser,
-        Kind::Wardrobe,
-        Kind::Sofa,
-        Kind::Sectional,
-        Kind::Armchair,
-        Kind::CoffeeTable,
-        Kind::SideTable,
-        Kind::TvStand,
-        Kind::Bookshelf,
-        Kind::Desk,
-        Kind::OfficeChair,
-        Kind::DiningTable,
-        Kind::DiningChair,
-        Kind::Bench,
-        Kind::Plant,
-        Kind::Lamp,
-        Kind::Rug,
-        Kind::Other,
+    pub const ALL: [Self; 20] = [
+        Self::Bed,
+        Self::Nightstand,
+        Self::Dresser,
+        Self::Wardrobe,
+        Self::Sofa,
+        Self::Sectional,
+        Self::Armchair,
+        Self::CoffeeTable,
+        Self::SideTable,
+        Self::TvStand,
+        Self::Bookshelf,
+        Self::Desk,
+        Self::OfficeChair,
+        Self::DiningTable,
+        Self::DiningChair,
+        Self::Bench,
+        Self::Plant,
+        Self::Lamp,
+        Self::Rug,
+        Self::Other,
     ];
 
-    pub fn label(self) -> &'static str {
+    pub const fn label(self) -> &'static str {
         match self {
-            Kind::Bed => "Bed",
-            Kind::Nightstand => "Nightstand",
-            Kind::Dresser => "Dresser",
-            Kind::Wardrobe => "Wardrobe",
-            Kind::Sofa => "Sofa",
-            Kind::Sectional => "Sectional",
-            Kind::Armchair => "Armchair",
-            Kind::CoffeeTable => "Coffee table",
-            Kind::SideTable => "Side table",
-            Kind::TvStand => "TV stand",
-            Kind::Bookshelf => "Bookshelf",
-            Kind::Desk => "Desk",
-            Kind::OfficeChair => "Desk chair",
-            Kind::DiningTable => "Dining table",
-            Kind::DiningChair => "Dining chair",
-            Kind::Bench => "Bench",
-            Kind::Plant => "Plant",
-            Kind::Lamp => "Floor lamp",
-            Kind::Rug => "Rug",
-            Kind::Other => "Other",
+            Self::Bed => "Bed",
+            Self::Nightstand => "Nightstand",
+            Self::Dresser => "Dresser",
+            Self::Wardrobe => "Wardrobe",
+            Self::Sofa => "Sofa",
+            Self::Sectional => "Sectional",
+            Self::Armchair => "Armchair",
+            Self::CoffeeTable => "Coffee table",
+            Self::SideTable => "Side table",
+            Self::TvStand => "TV stand",
+            Self::Bookshelf => "Bookshelf",
+            Self::Desk => "Desk",
+            Self::OfficeChair => "Desk chair",
+            Self::DiningTable => "Dining table",
+            Self::DiningChair => "Dining chair",
+            Self::Bench => "Bench",
+            Self::Plant => "Plant",
+            Self::Lamp => "Floor lamp",
+            Self::Rug => "Rug",
+            Self::Other => "Other",
         }
     }
 
     /// Common sizes as (name, width, depth, height) in inches; the first is the default.
-    pub fn sizes(self) -> &'static [(&'static str, f32, f32, f32)] {
+    pub const fn sizes(self) -> &'static [(&'static str, f32, f32, f32)] {
         match self {
-            Kind::Bed => &[
+            Self::Bed => &[
                 ("Queen", 60.0, 80.0, 45.0),
                 ("Twin", 38.0, 75.0, 40.0),
                 ("Twin XL", 38.0, 80.0, 40.0),
@@ -86,51 +86,51 @@ impl Kind {
                 ("King", 76.0, 80.0, 48.0),
                 ("Cal king", 72.0, 84.0, 48.0),
             ],
-            Kind::Nightstand => &[("Standard", 20.0, 16.0, 24.0), ("Wide", 26.0, 18.0, 26.0)],
-            Kind::Dresser => &[
+            Self::Nightstand => &[("Standard", 20.0, 16.0, 24.0), ("Wide", 26.0, 18.0, 26.0)],
+            Self::Dresser => &[
                 ("6-drawer", 60.0, 18.0, 34.0),
                 ("3-drawer", 32.0, 18.0, 32.0),
                 ("Tall", 36.0, 18.0, 50.0),
             ],
-            Kind::Wardrobe => &[("Two-door", 40.0, 24.0, 76.0), ("Three-door", 59.0, 24.0, 79.0)],
-            Kind::Sofa => &[
+            Self::Wardrobe => &[("Two-door", 40.0, 24.0, 76.0), ("Three-door", 59.0, 24.0, 79.0)],
+            Self::Sofa => &[
                 ("Three-seat", 84.0, 36.0, 34.0),
                 ("Loveseat", 60.0, 36.0, 34.0),
                 ("Long", 96.0, 38.0, 34.0),
             ],
-            Kind::Sectional => {
+            Self::Sectional => {
                 &[("With chaise", 100.0, 64.0, 34.0), ("Large L", 112.0, 86.0, 34.0)]
             }
-            Kind::Armchair => &[("Standard", 32.0, 33.0, 34.0), ("Recliner", 36.0, 38.0, 41.0)],
-            Kind::CoffeeTable => &[("Standard", 46.0, 24.0, 17.0), ("Square", 34.0, 34.0, 17.0)],
-            Kind::SideTable => &[("Standard", 20.0, 20.0, 22.0)],
-            Kind::TvStand => &[
+            Self::Armchair => &[("Standard", 32.0, 33.0, 34.0), ("Recliner", 36.0, 38.0, 41.0)],
+            Self::CoffeeTable => &[("Standard", 46.0, 24.0, 17.0), ("Square", 34.0, 34.0, 17.0)],
+            Self::SideTable => &[("Standard", 20.0, 20.0, 22.0)],
+            Self::TvStand => &[
                 ("Medium", 60.0, 16.0, 22.0),
                 ("Small", 48.0, 16.0, 22.0),
                 ("Wide", 72.0, 16.0, 22.0),
             ],
-            Kind::Bookshelf => &[("Standard", 32.0, 12.0, 72.0), ("Cube 4x2", 58.0, 15.0, 30.0)],
-            Kind::Desk => &[
+            Self::Bookshelf => &[("Standard", 32.0, 12.0, 72.0), ("Cube 4x2", 58.0, 15.0, 30.0)],
+            Self::Desk => &[
                 ("Medium", 55.0, 28.0, 30.0),
                 ("Small", 40.0, 22.0, 30.0),
                 ("Large", 63.0, 32.0, 30.0),
             ],
-            Kind::OfficeChair => &[("Standard", 25.0, 25.0, 40.0)],
-            Kind::DiningTable => &[
+            Self::OfficeChair => &[("Standard", 25.0, 25.0, 40.0)],
+            Self::DiningTable => &[
                 ("Seats 4", 48.0, 30.0, 30.0),
                 ("Seats 6", 72.0, 36.0, 30.0),
                 ("Bistro", 30.0, 30.0, 30.0),
             ],
-            Kind::DiningChair => &[("Standard", 18.0, 20.0, 34.0)],
-            Kind::Bench => &[("Standard", 48.0, 16.0, 18.0)],
-            Kind::Plant => &[("Medium", 16.0, 16.0, 48.0), ("Small", 10.0, 10.0, 20.0)],
-            Kind::Lamp => &[("Standard", 14.0, 14.0, 60.0)],
-            Kind::Rug => &[
+            Self::DiningChair => &[("Standard", 18.0, 20.0, 34.0)],
+            Self::Bench => &[("Standard", 48.0, 16.0, 18.0)],
+            Self::Plant => &[("Medium", 16.0, 16.0, 48.0), ("Small", 10.0, 10.0, 20.0)],
+            Self::Lamp => &[("Standard", 14.0, 14.0, 60.0)],
+            Self::Rug => &[
                 ("5 x 8", 96.0, 60.0, 0.5),
                 ("8 x 10", 120.0, 96.0, 0.5),
                 ("4 x 6", 72.0, 48.0, 0.5),
             ],
-            Kind::Other => &[("Box", 30.0, 20.0, 30.0)],
+            Self::Other => &[("Box", 30.0, 20.0, 30.0)],
         }
     }
 }
@@ -158,9 +158,9 @@ pub const INCH: f32 = 2.54;
 const SEAT_DEPTH: f32 = 92.0;
 
 impl Item {
-    pub fn new(id: u32, kind: Kind) -> Item {
+    pub fn new(id: u32, kind: Kind) -> Self {
         let (_, w, d, h) = kind.sizes()[0];
-        Item {
+        Self {
             id,
             kind,
             name: kind.label().into(),

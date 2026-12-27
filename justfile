@@ -13,7 +13,7 @@ build: models
 models:
     scripts/models.sh
 
-check:
+check $CARGO_BUILD_WARNINGS="deny":
     cargo fmt --check
     cargo clippy -p sqft-engine --all-targets
     cargo clippy -p sqft-web --target wasm32-unknown-unknown

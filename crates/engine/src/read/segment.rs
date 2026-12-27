@@ -9,7 +9,7 @@ use std::f32::consts::{FRAC_PI_2, PI};
 
 /// What a pixel shows, in the order of the network's outputs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Class {
+pub(super) enum Class {
     Outside,
     Floor,
     Wall,
@@ -42,10 +42,10 @@ const CLASSES: [Class; 13] = [
 ];
 
 /// Classes a wall line can be made of.
-pub const STRUCTURE: [Class; 5] =
+pub(super) const STRUCTURE: [Class; 5] =
     [Class::Wall, Class::Door, Class::Sliding, Class::Window, Class::Passage];
 
-pub struct Maps {
+pub(super) struct Maps {
     pub frame: Frame,
     pub class: Grid<Class>,
     /// Chance of each `STRUCTURE` class.
@@ -58,16 +58,16 @@ pub struct Maps {
     pub text: Grid<f32>,
 }
 
-pub struct Segmenter {
+pub(super) struct Segmenter {
     model: Model,
 }
 
 impl Segmenter {
-    pub fn new(model: Vec<u8>) -> Result<Segmenter, ModelError> {
-        Ok(Segmenter { model: Model::load(model).map_err(|e| ModelError(e.to_string()))? })
+    pub(super) fn new(model: Vec<u8>) -> Result<Self, ModelError> {
+        Ok(Self { model: Model::load(model).map_err(|e| ModelError(e.to_string()))? })
     }
 
-    pub fn run(&self, image: &RgbImage, frame: Frame) -> Result<Maps, ReadError> {
+    pub(super) fn run(&self, image: &RgbImage, frame: Frame) -> Result<Maps, ReadError> {
         let (w, h) = (frame.width, frame.height);
         let pixels = frame.sample(&Picture::new(image, frame.step));
         let planes = (0..3).flat_map(|c| pixels.iter().map(move |p| p[c])).collect::<Vec<_>>();
@@ -105,7 +105,7 @@ impl Segmenter {
             swing.data[i] = 1.0 / (1.0 + (-scores[13 * size + i]).exp());
             text.data[i] = 1.0 / (1.0 + (-scores[14 * size + i]).exp());
         }
-        let certainty = (indoors.value() + solid.value()) / 2.0;
+        let certainty = f32::midpoint(indoors.value(), solid.value());
         Ok(Maps { frame, class, parts, certainty, swing, text })
     }
 }
@@ -128,12 +128,12 @@ impl Mean {
 }
 
 impl Maps {
-    pub fn structure(&self) -> Grid<bool> {
+    pub(super) fn structure(&self) -> Grid<bool> {
         self.parts.map(|p| p.iter().sum::<f32>() > 0.5)
     }
 
     /// A frame that fits the plan and sets it straight. None when there is no plan.
-    pub fn closer_frame(&self, image: &RgbImage) -> Option<Frame> {
+    pub(super) fn closer_frame(&self, image: &RgbImage) -> Option<Frame> {
         let bounds = self.plan_bounds()?;
         let turn = Some(self.tilt()).filter(|t| t.abs() > 1.2f32.to_radians()).unwrap_or(0.0);
         let mid = bounds.center();

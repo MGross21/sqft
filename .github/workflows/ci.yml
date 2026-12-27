@@ -8,6 +8,7 @@ on:
       - "scripts/**"
       - "Cargo.toml"
       - "Cargo.lock"
+      - "clippy.toml"
       - "rust-toolchain.toml"
       - "rustfmt.toml"
       - ".github/workflows/ci.yml"

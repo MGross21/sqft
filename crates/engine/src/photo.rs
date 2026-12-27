@@ -46,14 +46,14 @@ pub enum PhotoError {
 impl fmt::Display for PhotoError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            PhotoError::Model(_) => {
+            Self::Model(_) => {
                 "The part that measures photos didn't load. Please reload the page and try again."
             }
-            PhotoError::Unreadable => {
+            Self::Unreadable => {
                 "This file couldn't be opened as a photo. Please try a JPEG or PNG."
             }
-            PhotoError::TooSmall => "This photo is too small to measure. Please use the original.",
-            PhotoError::NoFurniture => {
+            Self::TooSmall => "This photo is too small to measure. Please use the original.",
+            Self::NoFurniture => {
                 "No furniture found. Step back so the whole piece and some floor are in the photo."
             }
         })
@@ -68,7 +68,7 @@ impl PhotoMeasurer {
         let load = |bytes| {
             ModelOptions::with_all_ops().load(bytes).map_err(|e| PhotoError::Model(e.to_string()))
         };
-        Ok(PhotoMeasurer {
+        Ok(Self {
             detector: detect::Detector { model: load(detector)? },
             depth: depth::DepthModel { model: load(depth)? },
         })

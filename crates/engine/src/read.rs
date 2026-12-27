@@ -37,13 +37,13 @@ pub enum ReadError {
 }
 
 impl fmt::Display for ReadError {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            ReadError::TooSmall => "This picture is too small to read. Try a larger one.",
-            ReadError::NotAPlan => {
+            Self::TooSmall => "This picture is too small to read. Try a larger one.",
+            Self::NotAPlan => {
                 "No floor plan found in this picture. Try a flat, top-down plan, cropped closely."
             }
-            ReadError::Internal => "Something went wrong while reading this picture.",
+            Self::Internal => "Something went wrong while reading this picture.",
         })
     }
 }
@@ -54,7 +54,7 @@ impl std::error::Error for ReadError {}
 pub struct ModelError(String);
 
 impl fmt::Display for ModelError {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "could not load a model: {}", self.0)
     }
 }
@@ -74,10 +74,7 @@ pub struct PlanReader {
 
 impl PlanReader {
     pub fn new(plan_model: Vec<u8>, text_recognise: Vec<u8>) -> Result<Self, ModelError> {
-        Ok(PlanReader {
-            segmenter: Segmenter::new(plan_model)?,
-            text: TextReader::new(text_recognise)?,
-        })
+        Ok(Self { segmenter: Segmenter::new(plan_model)?, text: TextReader::new(text_recognise)? })
     }
 
     /// Transparent pictures should be flattened onto white first.

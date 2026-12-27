@@ -1,3 +1,5 @@
+#![expect(clippy::unwrap_used, reason = "helpers fail the test they serve")]
+
 use image::{Rgb, RgbImage};
 use sqft_engine::RoomKind;
 use sqft_engine::read::{PlanReader, ReadError, Reading};

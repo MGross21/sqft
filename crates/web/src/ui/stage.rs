@@ -14,7 +14,7 @@ use wasm_bindgen::prelude::*;
 const EMPTY: Rect = Rect { min: pt(0.0, 0.0), max: pt(900.0, 620.0) };
 
 /// Bounds of the plan, or of a blank page when there is nothing on it yet.
-pub fn plan_box(plan: &Plan) -> Rect {
+pub(super) fn plan_box(plan: &Plan) -> Rect {
     if plan.walls.is_empty() {
         EMPTY
     } else {
@@ -138,11 +138,11 @@ impl Stage {
         })
     }
 
-    fn down(self, e: ev::PointerEvent) {
+    fn down(self, e: &ev::PointerEvent) {
         if e.button() != 0 {
             return;
         }
-        let s = self.screen(&e);
+        let s = self.screen(e);
         self.fingers.update_value(|f| {
             f.insert(e.pointer_id(), s);
         });
@@ -220,8 +220,8 @@ impl Stage {
         Gesture::None
     }
 
-    fn moved(self, e: ev::PointerEvent) {
-        let s = self.screen(&e);
+    fn moved(self, e: &ev::PointerEvent) {
+        let s = self.screen(e);
         let known = self.fingers.try_update_value(|f| {
             let known = f.contains_key(&e.pointer_id());
             if known {
@@ -298,8 +298,8 @@ impl Stage {
         })
     }
 
-    fn up(self, e: ev::PointerEvent) {
-        let s = self.screen(&e);
+    fn up(self, e: &ev::PointerEvent) {
+        let s = self.screen(e);
         let left = self
             .fingers
             .try_update_value(|f| {
@@ -341,7 +341,7 @@ impl Stage {
 const PRINT_WIDTH: f32 = 590.0;
 
 #[component]
-pub fn Stage() -> impl IntoView {
+pub(super) fn Stage() -> impl IntoView {
     let app = app();
     let size = RwSignal::new((0.0f32, 0.0f32));
     let fit = Memo::new(move |_| {
@@ -394,7 +394,7 @@ pub fn Stage() -> impl IntoView {
             watcher.observe(&frame);
             let watcher = StoredValue::new_local(watcher);
             on_cleanup(move || {
-                watcher.try_with_value(|w| w.disconnect());
+                watcher.try_with_value(web_sys::ResizeObserver::disconnect);
             });
         }
     });
@@ -449,10 +449,10 @@ pub fn Stage() -> impl IntoView {
                 let b = plan_box(p);
                 format!("{:.3}", b.height() / b.width())
             }))
-            on:pointerdown=move |e| stage.down(e)
-            on:pointermove=move |e| stage.moved(e)
-            on:pointerup=move |e| stage.up(e)
-            on:pointercancel=move |e| stage.up(e)
+            on:pointerdown=move |e| stage.down(&e)
+            on:pointermove=move |e| stage.moved(&e)
+            on:pointerup=move |e| stage.up(&e)
+            on:pointercancel=move |e| stage.up(&e)
             on:pointerleave=move |_| stage.hover.set(None)
             on:wheel=wheel
         >
@@ -533,7 +533,7 @@ fn Piece(stage: Stage, dressed: Dressed) -> impl IntoView {
     let resting = StoredValue::new(String::new());
     let transform = move || {
         let Some(p) = at.get() else { return resting.get_value() };
-        let goal = p.turn as f32 * 90.0;
+        let goal = f32::from(p.turn) * 90.0;
         let now = angle.get_value().unwrap_or(goal);
         let next = now + (goal - now + 180.0).rem_euclid(360.0) - 180.0;
         angle.set_value(Some(next));
@@ -771,8 +771,7 @@ fn Lengths(stage: Stage) -> impl IntoView {
 
 fn band(a: Point, b: Point, half: f32) -> String {
     let n = (b - a).unit().turned(1) * half;
-    let p = [a + n, b + n, b - n, a - n];
-    p.iter().map(|p| format!("{:.1},{:.1} ", p.x, p.y)).collect()
+    draw::polygon(&[a + n, b + n, b - n, a - n])
 }
 
 /// What a click would do, before it is made.
@@ -906,8 +905,8 @@ fn Popover(stage: Stage) -> impl IntoView {
                 role="dialog"
                 aria-label="Change plan"
                 style:left=format!("{x:.0}px")
-                style:top=if up { "auto".to_string() } else { format!("{y:.0}px") }
-                style:bottom=if up { format!("{y:.0}px") } else { "auto".to_string() }
+                style:top=if up { "auto".to_owned() } else { format!("{y:.0}px") }
+                style:bottom=if up { format!("{y:.0}px") } else { "auto".to_owned() }
                 on:pointerdown=|e| e.stop_propagation()
                 on:keydown=move |e| {
                     if e.key() == "Escape" {
@@ -988,7 +987,7 @@ fn LengthInput(
     }
     let submit = move |e: ev::SubmitEvent| {
         e.prevent_default();
-        let typed = node.get_untracked().map(|i| i.value()).unwrap_or_default();
+        let typed = node.get_untracked().map_or_default(|i| i.value());
         match app.units.get_untracked().parse_length(&typed) {
             Some(cm) if (20.0..10_000.0).contains(&cm) => {
                 stage.pop.set(None);

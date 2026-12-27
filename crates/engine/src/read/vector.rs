@@ -5,7 +5,7 @@ use crate::plan::OpeningKind;
 
 /// A straight run of wall and openings, in pixels.
 #[derive(Clone, Debug)]
-pub struct Line {
+pub(super) struct Line {
     pub a: Point,
     pub b: Point,
     pub thickness: f32,
@@ -14,26 +14,26 @@ pub struct Line {
 
 /// A stretch of a line, as distances from its start. `kind` is None for solid wall.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Part {
+pub(super) struct Part {
     pub kind: Option<OpeningKind>,
     pub from: f32,
     pub to: f32,
 }
 
 impl Line {
-    pub fn length(&self) -> f32 {
+    pub(super) fn length(&self) -> f32 {
         self.a.distance(self.b)
     }
 }
 
-pub struct Drawing {
+pub(super) struct Drawing {
     pub lines: Vec<Line>,
     /// Guesses for walls and edges that the picture hides, most of them wrong.
     pub bridges: Vec<Line>,
 }
 
 impl Drawing {
-    pub fn bounds(&self) -> Rect {
+    pub(super) fn bounds(&self) -> Rect {
         Rect::around(self.lines.iter().flat_map(|l| [l.a, l.b]))
     }
 }
@@ -49,7 +49,7 @@ struct Band {
 
 type Column = (usize, usize, usize);
 
-pub fn trace(maps: &Maps) -> Option<Drawing> {
+pub(super) fn trace(maps: &Maps) -> Option<Drawing> {
     let solid = maps.structure();
     let turned = solid.transposed();
     let (across, down) = (solid.runs(), turned.runs().transposed());
@@ -61,8 +61,8 @@ pub fn trace(maps: &Maps) -> Option<Drawing> {
         return None;
     }
     widths.sort_unstable();
-    let typical = widths[widths.len() / 2] as f32;
-    let thick = (widths[widths.len() * 85 / 100] as f32).min(typical * 2.5).max(3.0);
+    let typical = f32::from(widths[widths.len() / 2]);
+    let thick = f32::from(widths[widths.len() * 85 / 100]).min(typical * 2.5).max(3.0);
     let shortest = (1.6 * thick).max(6.0);
 
     let chance = maps.parts.map(|p| p.iter().sum::<f32>());
@@ -105,7 +105,7 @@ fn bands(
 ) -> (Vec<Band>, Vec<(Point, Point, f32)>) {
     let (w, h) = (along.width, along.height);
     let stroke = |x: usize, y: usize| {
-        let (a, c) = (along.at(x, y) as f32, across.at(x, y) as f32);
+        let (a, c) = (f32::from(along.at(x, y)), f32::from(across.at(x, y)));
         a > 0.0 && (a >= shortest || a > 1.5 * c)
     };
     let mut open: Vec<Vec<Column>> = Vec::new();
@@ -162,7 +162,7 @@ fn bands(
             .collect();
         let (lo, hi) = (track[0].0 as f32, track[track.len() - 1].0 as f32 + 1.0);
         let n = seen.len() as f32;
-        let mean_x = (lo + hi) / 2.0;
+        let mean_x = f32::midpoint(lo, hi);
         let mean_y = seen.iter().map(|s| s.0).sum::<f32>() / n;
         let (mut xy, mut xx) = (0.0, 0.0);
         for (i, s) in seen.iter().enumerate() {
@@ -194,7 +194,7 @@ fn align(bands: &mut Vec<Band>, thick: f32) {
             let gap = (b.lo - m.hi).max(m.lo - b.hi);
             let off = (b.c - m.c).abs();
             gap <= 1.6 * thick && off <= (0.35 * b.t.max(m.t)).max(1.6)
-                || gap <= 0.0 && off <= 0.5 * (b.t + m.t)
+                || gap <= 0.0 && off <= f32::midpoint(b.t, m.t)
         });
         match host {
             Some(m) => {
@@ -293,7 +293,7 @@ fn fit(group: &[(usize, usize)], thick: f32, depth: u32, out: &mut Vec<(Point, P
     if bent && depth < 3 {
         let (near, far): (Vec<_>, Vec<_>) = group
             .iter()
-            .partition(|&&(x, y)| (pt(x as f32, y as f32) - mean).dot(d) < (lo + hi) / 2.0);
+            .partition(|&&(x, y)| (pt(x as f32, y as f32) - mean).dot(d) < f32::midpoint(lo, hi));
         fit(&near, thick, depth + 1, out);
         fit(&far, thick, depth + 1, out);
     } else if !bent && width < 2.5 * thick {
@@ -476,7 +476,7 @@ fn bridge(a: Point, b: Point, thickness: f32, kind: Option<OpeningKind>) -> Line
 
 /// Lines from loose wall ends straight on to the next wall. Unless they are to be `open`
 /// doorways, also across to the nearest loose ends.
-pub fn spans(lines: &[Line], thick: f32, open: bool) -> Vec<Line> {
+pub(super) fn spans(lines: &[Line], thick: f32, open: bool) -> Vec<Line> {
     let mut loose: Vec<(Point, Point, f32)> = Vec::new();
     for (i, l) in lines.iter().enumerate() {
         for (end, start) in [(l.a, l.b), (l.b, l.a)] {
@@ -521,7 +521,7 @@ pub fn spans(lines: &[Line], thick: f32, open: bool) -> Vec<Line> {
 fn drop_strays(lines: &mut Vec<Line>, thick: f32) {
     let n = lines.len();
     let touch = |p: &Line, q: &Line| {
-        let slack = 0.4 * thick + (p.thickness + q.thickness) / 2.0;
+        let slack = 0.4 * thick + f32::midpoint(p.thickness, q.thickness);
         [p.a, p.b].iter().any(|e| e.distance_to_segment(q.a, q.b) < slack)
             || [q.a, q.b].iter().any(|e| e.distance_to_segment(p.a, p.b) < slack)
             || crosses(p, q)

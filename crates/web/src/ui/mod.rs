@@ -1,3 +1,5 @@
+#![expect(unreachable_pub, reason = "`#[component]` makes its props public")]
+
 mod add;
 mod parts;
 mod plan_tools;
@@ -15,7 +17,7 @@ use crate::{
 };
 use leptos::{ev::KeyboardEvent, prelude::*};
 use parts::{Icon, icon};
-use wasm_bindgen::JsCast;
+use wasm_bindgen::JsCast as _;
 
 #[component]
 pub fn Page() -> impl IntoView {
@@ -92,7 +94,7 @@ fn Header() -> impl IntoView {
                     maxlength="40"
                     prop:value=app.name
                     on:change=move |e| {
-                        let name = event_target_value(&e).trim().to_string();
+                        let name = event_target_value(&e).trim().to_owned();
                         if !name.is_empty() {
                             app.name.set(name);
                         }
@@ -198,9 +200,9 @@ fn Workspace() -> impl IntoView {
                     </button>
                     <p class="act-hint">
                         {move || {
-                            let pins = app.pinned.with(|p| p.len());
+                            let pins = app.pinned.with(std::collections::BTreeMap::len);
                             if bare() {
-                                "Draw a room first, then arrange.".to_string()
+                                "Draw a room first, then arrange.".to_owned()
                             } else if empty() {
                                 "Add some furniture first.".into()
                             } else if waiting() {

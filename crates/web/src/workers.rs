@@ -28,11 +28,11 @@ struct Hand {
 }
 
 impl Hand {
-    fn new(script: &str, receive: impl Fn(String) + 'static) -> Option<Hand> {
+    fn new(script: &str, receive: impl Fn(String) + 'static) -> Option<Self> {
         let worker = Worker::new(script).ok()?;
         let queue = Rc::<RefCell<Queue>>::default();
         let handler = Closure::<dyn Fn(MessageEvent)>::new({
-            let (worker, queue) = (worker.clone(), queue.clone());
+            let (worker, queue) = (worker.clone(), Rc::clone(&queue));
             move |e: MessageEvent| {
                 let Some(text) = e.data().as_string() else { return };
                 if text != "ready" {
@@ -46,7 +46,7 @@ impl Hand {
             }
         });
         worker.set_onmessage(Some(handler.into_js_value().unchecked_ref()));
-        Some(Hand { worker, queue })
+        Some(Self { worker, queue })
     }
 
     fn send(&self, message: JsValue) {
@@ -151,7 +151,7 @@ fn refresh(app: App, run: u32) {
 #[derive(Default)]
 pub struct Eyes(Option<Hand>);
 
-pub fn look(app: App, what: Look, picture: Picture) {
+pub fn look(app: App, what: Look, picture: &Picture) {
     app.seeing.set(Seeing::Thinking);
     app.eyes.update_value(|eyes| {
         if eyes.0.is_none() {

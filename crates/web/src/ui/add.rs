@@ -42,7 +42,7 @@ fn Modal(which: Dialog, title: &'static str, children: ChildrenFn) -> impl IntoV
             on:click=move |e| {
                 let on_backdrop = node
                     .get_untracked()
-                    .is_some_and(|d| e.target() == Some(std::ops::Deref::deref(&d).clone().into()));
+                    .is_some_and(|d| e.target().as_ref() == Some(AsRef::<web_sys::EventTarget>::as_ref(&*d)));
                 if on_backdrop {
                     app.dialog.set(None);
                 }
@@ -68,7 +68,7 @@ fn Modal(which: Dialog, title: &'static str, children: ChildrenFn) -> impl IntoV
 }
 
 #[component]
-pub fn AddDialog() -> impl IntoView {
+pub(super) fn AddDialog() -> impl IntoView {
     let app = app();
     let added = RwSignal::new(0u32);
     Effect::new(move |_| {
@@ -108,7 +108,7 @@ pub fn AddDialog() -> impl IntoView {
             <div class="sheet-foot">
                 <p role="status">
                     {move || match added.get() {
-                        0 => "Sizes can be changed once a piece is on your list.".to_string(),
+                        0 => "Sizes can be changed once a piece is on your list.".to_owned(),
                         1 => "1 piece added".into(),
                         n => format!("{n} pieces added"),
                     }}
@@ -126,7 +126,7 @@ pub fn AddDialog() -> impl IntoView {
 }
 
 #[component]
-pub fn PhotoDialog() -> impl IntoView {
+pub(super) fn PhotoDialog() -> impl IntoView {
     let app = app();
     Effect::new(move |_| {
         if app.dialog.get() == Some(Dialog::Photo) {
@@ -153,7 +153,7 @@ fn PhotoSteps() -> impl IntoView {
             match image::open(file, LONGEST_PHOTO).await {
                 Some(picture) => {
                     app.photo.set(Some(picture.url.clone()));
-                    workers::look(app, Look::Photo, picture);
+                    workers::look(app, Look::Photo, &picture);
                 }
                 None => app
                     .seeing
@@ -289,7 +289,7 @@ fn Suggestion(number: usize, found: Found) -> impl IntoView {
                 <Sizes
                     item
                     on_pick=Callback::new(move |n| {
-                        item.update(|i| *i = Item { name: i.name.clone(), ..data::sized(0, i.kind, n) })
+                        item.update(|i| *i = Item { name: i.name.clone(), ..data::sized(0, i.kind, n) });
                     })
                 />
                 </Show>

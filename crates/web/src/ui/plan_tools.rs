@@ -16,7 +16,7 @@ const TOOLS: [(Tool, Icon, &str); 9] = [
 ];
 
 #[component]
-pub fn Toolbar() -> impl IntoView {
+pub(super) fn Toolbar() -> impl IntoView {
     let app = app();
     view! {
         <div class="tools" role="toolbar" aria-label="Plan tools">
@@ -46,7 +46,7 @@ pub fn Toolbar() -> impl IntoView {
 }
 
 #[component]
-pub fn Help() -> impl IntoView {
+pub(super) fn Help() -> impl IntoView {
     let app = app();
     let hint = move || match app.tool.get() {
         Tool::Select if app.plan.with(|p| p.walls.is_empty()) => {

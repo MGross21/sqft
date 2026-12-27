@@ -12,12 +12,16 @@ const PATCHES: f32 = 800.0;
 /// Diagonal of a 35 mm film frame in millimetres.
 const FILM: f32 = 43.267;
 
-pub struct DepthModel {
+pub(super) struct DepthModel {
     pub model: Model,
 }
 
 impl DepthModel {
-    pub fn run(&self, image: &RgbImage, focal_35mm: Option<f32>) -> Result<DepthMap, PhotoError> {
+    pub(super) fn run(
+        &self,
+        image: &RgbImage,
+        focal_35mm: Option<f32>,
+    ) -> Result<DepthMap, PhotoError> {
         let aspect = image.width() as f32 / image.height() as f32;
         let side = |v: f32| v.sqrt().round().max(1.0) as usize * PATCH;
         let input = pixels(image, side(PATCHES * aspect), side(PATCHES / aspect));

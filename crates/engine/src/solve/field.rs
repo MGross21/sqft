@@ -1,7 +1,7 @@
 use crate::geometry::{Point, Rect, inside_polygon, pt};
 use crate::plan::{OpeningKind, Plan, RoomKind};
 
-pub const CELL: f32 = 2.5;
+pub(super) const CELL: f32 = 2.5;
 const NO_ROOM: u8 = u8::MAX;
 const LANDING: f32 = 70.0;
 /// In cells.
@@ -49,17 +49,17 @@ struct Sums {
 }
 
 impl Sums {
-    fn new(w: usize, h: usize, set: impl Fn(usize) -> bool) -> Sums {
+    fn new(w: usize, h: usize, set: impl Fn(usize) -> bool) -> Self {
         let stride = w + 1;
         let mut data = vec![0; stride * (h + 1)];
         for y in 0..h {
             let mut row = 0;
             for x in 0..w {
-                row += set(y * w + x) as u32;
+                row += u32::from(set(y * w + x));
                 data[(y + 1) * stride + x + 1] = data[y * stride + x + 1] + row;
             }
         }
-        Sums { stride, data }
+        Self { stride, data }
     }
 
     fn count(&self, (x0, y0, x1, y1): (usize, usize, usize, usize)) -> u32 {
@@ -69,7 +69,7 @@ impl Sums {
 }
 
 impl Field {
-    pub fn new(plan: &Plan) -> Field {
+    pub fn new(plan: &Plan) -> Self {
         let bounds = plan.bounds().grown(4.0 * CELL);
         let origin = bounds.min;
         let w = (bounds.width() / CELL).ceil() as usize;
@@ -158,9 +158,9 @@ impl Field {
                 }
             };
             if dx + dy > 0 {
-                (0..w * h).rev().for_each(&mut visit)
+                (0..w * h).rev().for_each(&mut visit);
             } else {
-                (0..w * h).for_each(visit)
+                (0..w * h).for_each(visit);
             }
             out
         };
@@ -174,7 +174,7 @@ impl Field {
             |i: usize| counters.iter().any(|(reach, r)| room[i] == *r && reach.contains(center(i)));
         let within = |set: &[Rect], i: usize| set.iter().any(|z| z.contains(center(i)));
 
-        Field {
+        Self {
             walls: Sums::new(w, h, |i| wall(i) || blocked[i]),
             keep_out: Sums::new(w, h, |i| wall(i) || blocked[i] || within(&zones, i)),
             windows: Sums::new(w, h, |i| !wall(i) && within(&glass, i)),
@@ -240,7 +240,7 @@ impl Field {
     /// Distance to the wall in the direction a piece with this turn faces.
     pub fn run(&self, p: Point, turn: u8) -> f32 {
         let Some(i) = self.cell(p) else { return 0.0 };
-        let cells = self.runs[turn as usize % 4][i] as f32;
+        let cells = f32::from(self.runs[turn as usize % 4][i]);
         if cells == 0.0 {
             return 0.0;
         }

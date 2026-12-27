@@ -12,7 +12,7 @@ use crate::{
 };
 use leptos::{html, prelude::*, task::spawn_local};
 use sqft_engine::Plan;
-use wasm_bindgen::JsCast;
+use wasm_bindgen::JsCast as _;
 use web_sys::{ClipboardEvent, DragEvent, File, FileList};
 
 const LONGEST_PLAN: u32 = 2400;
@@ -23,7 +23,7 @@ fn read(app: App, file: File) {
         match image::open(file, LONGEST_PLAN).await {
             Some(picture) => {
                 app.picture.set(Some(picture.url.clone()));
-                workers::look(app, Look::Plan, picture);
+                workers::look(app, Look::Plan, &picture);
             }
             None => app.seeing.set(Seeing::Failed(
                 "This file can't be opened as a picture. Try a PNG or JPEG screenshot.".into(),
@@ -37,7 +37,7 @@ fn first(files: Option<FileList>) -> Option<File> {
 }
 
 #[component]
-pub fn Start() -> impl IntoView {
+pub(super) fn Start() -> impl IntoView {
     let app = app();
     let input = NodeRef::<html::Input>::new();
     let over = RwSignal::new(false);
@@ -146,7 +146,7 @@ pub fn Start() -> impl IntoView {
                         .map(|(i, s)| {
                             let plan = s.plan();
                             let items: Vec<_> =
-                                starter(s.small).iter().flat_map(|p| p.copies()).collect();
+                                starter(s.small).iter().flat_map(super::super::data::Piece::copies).collect();
                             let furnished = draw::arrangement(&items, &furnished(i));
                             view! {
                                 <button class="plan-card" on:click=move |_| app.begin_sample(s)>
@@ -187,10 +187,10 @@ fn Saved() -> impl IntoView {
     let app = app();
     let card = move |home: Home| {
         let (id, name) = (home.id, home.name.clone());
-        let items: Vec<_> =
-            app.pieces.with_untracked(|p| p.iter().flat_map(|p| p.copies()).collect());
-        let furnished =
-            home.layouts.first().map(|l| draw::arrangement(&items, l)).unwrap_or_default();
+        let items: Vec<_> = app
+            .pieces
+            .with_untracked(|p| p.iter().flat_map(super::super::data::Piece::copies).collect());
+        let furnished = home.layouts.first().map_or_default(|l| draw::arrangement(&items, l));
         let (plan, area) = (home.plan.clone(), home.plan.area());
         view! {
             <div class="saved">
@@ -227,7 +227,7 @@ fn Saved() -> impl IntoView {
     }
 }
 
-pub fn chosen_file(e: &leptos::ev::Event) -> Option<File> {
+pub(super) fn chosen_file(e: &leptos::ev::Event) -> Option<File> {
     let input: web_sys::HtmlInputElement = e.target()?.dyn_into().ok()?;
     let file = first(input.files());
     input.set_value("");

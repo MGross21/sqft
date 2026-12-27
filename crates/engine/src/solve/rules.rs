@@ -2,21 +2,21 @@ use crate::geometry::{Point, pt};
 use crate::item::{Item, Kind};
 use crate::plan::RoomKind;
 
-pub const NEVER: f32 = f32::INFINITY;
-pub const WALKWAY: f32 = 91.0;
-pub const SQUEEZE: f32 = 60.0;
-pub const COFFEE_GAP: f32 = 41.0;
+pub(super) const NEVER: f32 = f32::INFINITY;
+pub(super) const WALKWAY: f32 = 91.0;
+pub(super) const SQUEEZE: f32 = 60.0;
+pub(super) const COFFEE_GAP: f32 = 41.0;
 const SEAT_DEPTH: f32 = 92.0;
 
 /// Floor that should stay free beside a piece, in centimetres.
 #[derive(Clone, Copy, Default)]
-pub struct Clearance {
+pub(super) struct Clearance {
     pub front: f32,
     pub sides: f32,
     pub back: f32,
 }
 
-pub fn clearance(kind: Kind) -> Clearance {
+pub(super) const fn clearance(kind: Kind) -> Clearance {
     let (front, sides, back) = match kind {
         Kind::Bed => (75.0, 60.0, 0.0),
         Kind::Dresser | Kind::Wardrobe => (90.0, 0.0, 0.0),
@@ -33,7 +33,7 @@ pub fn clearance(kind: Kind) -> Clearance {
 }
 
 /// How much a piece wants its back on a wall.
-pub fn wall_pull(kind: Kind) -> f32 {
+pub(super) const fn wall_pull(kind: Kind) -> f32 {
     match kind {
         Kind::Wardrobe | Kind::Bookshelf | Kind::Dresser => 5.0,
         Kind::TvStand => 8.0,
@@ -47,8 +47,10 @@ pub fn wall_pull(kind: Kind) -> f32 {
     }
 }
 
-pub fn room_cost(kind: Kind, room: RoomKind) -> f32 {
-    use RoomKind::*;
+pub(super) fn room_cost(kind: Kind, room: RoomKind) -> f32 {
+    use RoomKind::{
+        Balcony, Bathroom, Bedroom, Closet, Dining, Hall, Kitchen, Living, Office, Other,
+    };
     if matches!(room, Bathroom | Closet) || (room == Balcony && kind != Kind::Plant) {
         return NEVER;
     }
@@ -116,7 +118,7 @@ pub fn room_cost(kind: Kind, room: RoomKind) -> f32 {
 }
 
 /// Pairs that belong together, so neither counts as crowding the other.
-pub fn companions(a: Kind, b: Kind) -> bool {
+pub(super) fn companions(a: Kind, b: Kind) -> bool {
     let pair = |a, b| match a {
         Kind::Desk => b == Kind::OfficeChair,
         Kind::DiningTable => matches!(b, Kind::DiningChair | Kind::Bench),
@@ -130,17 +132,16 @@ pub fn companions(a: Kind, b: Kind) -> bool {
     a == Kind::Rug || b == Kind::Rug || pair(a, b) || pair(b, a)
 }
 
-pub struct Slot {
+pub(super) struct Slot {
     pub offset: Point,
     pub turn: u8,
     pub extra: f32,
 }
 
-pub fn anchors(kind: Kind) -> &'static [Kind] {
+pub(super) const fn anchors(kind: Kind) -> &'static [Kind] {
     match kind {
         Kind::Nightstand => &[Kind::Bed],
-        Kind::CoffeeTable => &[Kind::Sofa, Kind::Sectional],
-        Kind::Armchair => &[Kind::Sofa, Kind::Sectional],
+        Kind::CoffeeTable | Kind::Armchair => &[Kind::Sofa, Kind::Sectional],
         Kind::SideTable => &[Kind::Sofa, Kind::Sectional, Kind::Armchair],
         Kind::Lamp => &[Kind::Sofa, Kind::Sectional, Kind::Armchair, Kind::Bed, Kind::Desk],
         Kind::OfficeChair => &[Kind::Desk],
@@ -152,7 +153,7 @@ pub fn anchors(kind: Kind) -> &'static [Kind] {
 }
 
 /// Ideal spots for `item` around `anchor`, relative to the anchor facing turn 0.
-pub fn slots(anchor: &Item, item: &Item, out: &mut Vec<Slot>) {
+pub(super) fn slots(anchor: &Item, item: &Item, out: &mut Vec<Slot>) {
     out.clear();
     let (aw, ad) = (anchor.width / 2.0, anchor.depth / 2.0);
     let (w, d) = (item.width / 2.0, item.depth / 2.0);

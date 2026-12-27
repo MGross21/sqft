@@ -7,7 +7,7 @@ use super::{Reading, ScaleSource};
 use crate::geometry::{Point, Rect, polygon_area, pt};
 use crate::plan::{Opening, OpeningKind, Plan, Room, RoomKind, Wall};
 
-pub fn assemble(mut drawing: Drawing, maps: &Maps, texts: &[Text]) -> Option<Reading> {
+pub(super) fn assemble(mut drawing: Drawing, maps: &Maps, texts: &[Text]) -> Option<Reading> {
     let doors: Vec<f32> = drawing
         .lines
         .iter()
@@ -285,7 +285,7 @@ struct Hints {
 }
 
 impl Hints {
-    fn new(maps: &Maps, k: f32) -> Hints {
+    fn new(maps: &Maps, k: f32) -> Self {
         let mut fixed = Vec::new();
         for class in [Class::Kitchen, Class::Bath, Class::Fixture] {
             for group in maps.class.map(|c| c == class).groups() {
@@ -295,7 +295,7 @@ impl Hints {
                 fixed.extend(cover(&group, k).into_iter().map(|r| (class, r)));
             }
         }
-        Hints { fixed, class: maps.class.clone(), k }
+        Self { fixed, class: maps.class.clone(), k }
     }
 
     /// Fixtures inside rooms, pushed up against walls they nearly touch.
@@ -492,7 +492,7 @@ fn chords(outline: &[Point], at: f32, vertical: bool) -> Vec<Cut> {
             let (a, b) = (outline[i], outline[(i + 1) % n]);
             let ((au, av), (bu, bv)) =
                 if vertical { ((a.x, a.y), (b.x, b.y)) } else { ((a.y, a.x), (b.y, b.x)) };
-            ((au > at) != (bu > at)).then(|| (av + (bv - av) * (at - au) / (bu - au), i))
+            ((au > at) != (bu > at)).then_some((av + (bv - av) * (at - au) / (bu - au), i))
         })
         .collect();
     hits.sort_by(|p, q| p.0.total_cmp(&q.0));

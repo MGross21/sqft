@@ -12,7 +12,7 @@ use leptos::{html, prelude::*};
 use sqft_engine::{Item, Kind, item::INCH};
 
 #[component]
-pub fn Shelf() -> impl IntoView {
+pub(super) fn Shelf() -> impl IntoView {
     let app = app();
     let empty = move || app.pieces.with(Vec::is_empty);
     let ids = move || app.pieces.with(|p| p.iter().map(|p| p.item.id).collect::<Vec<_>>());
@@ -51,7 +51,7 @@ fn Row(id: u32) -> impl IntoView {
     let app = app();
     let piece = Memo::new(move |old: Option<&Piece>| {
         let now = app.pieces.with(|all| all.iter().find(|p| p.item.id == id).cloned());
-        now.or(old.cloned()).unwrap_or_else(|| Piece::new(Item::new(id, Kind::Other), 1))
+        now.or_else(|| old.cloned()).unwrap_or_else(|| Piece::new(Item::new(id, Kind::Other), 1))
     });
     let item = Memo::new(move |_| piece.get().item);
     let open = move || app.expanded.get() == Some(id);
@@ -69,7 +69,7 @@ fn Row(id: u32) -> impl IntoView {
                 class="piece-line"
                 aria-expanded=move || open().to_string()
                 on:click=move |_| {
-                    app.expanded.update(|e| *e = if *e == Some(id) { None } else { Some(id) })
+                    app.expanded.update(|e| *e = if *e == Some(id) { None } else { Some(id) });
                 }
             >
                 <Drawing of=Signal::derive(move || piece.get().dressed()) least=110.0/>
@@ -111,7 +111,7 @@ fn Editor(id: u32, piece: Memo<Piece>) -> impl IntoView {
                     autocomplete="off"
                     prop:value=move || item.get().name
                     on:change=move |e| {
-                        let name = event_target_value(&e).trim().to_string();
+                        let name = event_target_value(&e).trim().to_owned();
                         app.change_piece(
                             id,
                             |p| {
@@ -188,7 +188,7 @@ fn Editor(id: u32, piece: Memo<Piece>) -> impl IntoView {
                 <button
                     class="quiet"
                     on:click=move |_| {
-                        app.change_piece(id, |p| p.item.chaise_right = !p.item.chaise_right)
+                        app.change_piece(id, |p| p.item.chaise_right = !p.item.chaise_right);
                     }
                 >
                     "Put the long seat on the other side"
@@ -232,7 +232,7 @@ fn Editor(id: u32, piece: Memo<Piece>) -> impl IntoView {
 }
 
 #[component]
-pub fn Sizes(#[prop(into)] item: Signal<Item>, on_pick: Callback<usize>) -> impl IntoView {
+pub(super) fn Sizes(#[prop(into)] item: Signal<Item>, on_pick: Callback<usize>) -> impl IntoView {
     let is = move |w: f32, d: f32| {
         item.with(|i| (i.width - w * INCH).abs() < 1.0 && (i.depth - d * INCH).abs() < 1.0)
     };
