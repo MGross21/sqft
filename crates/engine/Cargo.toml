@@ -1,0 +1,10 @@
+[package]
+name = "sqft-engine"
+description = "Reads floor plans, measures furniture, and arranges one inside the other"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+serde.workspace = true
