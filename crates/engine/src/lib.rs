@@ -1,6 +1,7 @@
 pub mod geometry;
 pub mod item;
 pub mod layout;
+pub mod photo;
 pub mod plan;
 pub mod read;
 pub mod solve;
