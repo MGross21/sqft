@@ -1,0 +1,694 @@
+use super::field::Field;
+use super::reach::{Areas, Walkable};
+use super::rules::{self, NEVER, Slot, WALKWAY};
+use crate::geometry::{Point, Rect, pt};
+use crate::item::{Item, Kind};
+use crate::layout::{Layout, Placement, Score};
+use crate::plan::{Plan, RoomKind};
+use std::cell::RefCell;
+
+/// Knows how good any arrangement of these items in this plan is.
+pub struct Judge {
+    pub field: Field,
+    pub items: Vec<Item>,
+    pub room_costs: Vec<Vec<f32>>,
+    pub tv_anchors: &'static [Kind],
+    zones: Vec<Vec<Zone>>,
+    /// `anchored[i][j]`: item `i` groups around item `j`.
+    anchored: Vec<Vec<bool>>,
+    companions: Vec<Vec<bool>>,
+    bedrooms: usize,
+    main_rooms: Vec<usize>,
+    anchor_pieces: usize,
+    narrow: Walkable,
+    wide: Walkable,
+    portals: Vec<Point>,
+    empty_area: f32,
+    scratch: RefCell<Scratch>,
+}
+
+struct Scratch {
+    walkable: Walkable,
+    areas: Areas,
+    slots: Vec<Slot>,
+}
+
+#[derive(Clone, Copy)]
+struct Zone {
+    at: Rect,
+    weight: f32,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Body {
+    pub center: Point,
+    pub turn: u8,
+    pub bounds: Rect,
+    pub room: Option<usize>,
+    pub legal: bool,
+    parts: [Rect; 2],
+    count: usize,
+}
+
+impl Body {
+    pub fn parts(&self) -> &[Rect] {
+        &self.parts[..self.count]
+    }
+
+    pub fn facing(&self) -> Point {
+        pt(0.0, 1.0).turned(self.turn)
+    }
+}
+
+pub type Bodies = Vec<Option<Body>>;
+
+#[derive(Clone, Copy, Default)]
+struct Piece {
+    crowding: f32,
+    position: f32,
+    glare: f32,
+    grouping: f32,
+    room: f32,
+    illegal: f32,
+}
+
+impl Piece {
+    fn total(&self) -> f32 {
+        self.crowding + self.position + self.glare + self.grouping + self.room + self.illegal
+    }
+}
+
+#[derive(Default)]
+struct Flow {
+    cut_doors: usize,
+    unreachable: Vec<usize>,
+    tight_doors: usize,
+    open: f32,
+}
+
+/// Further than any clearance zone extends from its piece.
+const REACH: f32 = 101.0;
+const ILLEGAL: f32 = 25.0;
+const OPENNESS: f32 = 12.0;
+const BARE_ROOM: f32 = 5.0;
+
+pub fn is_flat(kind: Kind) -> bool {
+    kind == Kind::Rug
+}
+
+pub fn clash(a: &Body, b: &Body) -> bool {
+    a.bounds.overlap(&b.bounds) > 0.0
+        && a.parts()
+            .iter()
+            .any(|p| b.parts().iter().any(|q| p.grown(-0.5).overlap(&q.grown(-0.5)) > 0.0))
+}
+
+fn movable(kind: Kind) -> bool {
+    matches!(kind, Kind::DiningChair | Kind::OfficeChair)
+}
+
+fn grouping_weight(kind: Kind) -> f32 {
+    match kind {
+        Kind::TvStand => 6.0,
+        Kind::OfficeChair => 5.0,
+        Kind::Nightstand | Kind::CoffeeTable | Kind::DiningChair => 4.0,
+        Kind::Armchair | Kind::Rug => 2.5,
+        _ => 1.5,
+    }
+}
+
+impl Judge {
+    pub fn new(plan: &Plan, items: &[Item]) -> Judge {
+        let field = Field::new(plan);
+        let items = items.to_vec();
+        let zones = items.iter().map(zones).collect();
+        let room_costs = items
+            .iter()
+            .map(|item| {
+                let costs: Vec<f32> = field
+                    .rooms
+                    .iter()
+                    .enumerate()
+                    .map(|(r, room)| match item.room {
+                        Some(wanted) if wanted < field.rooms.len() => {
+                            if wanted == r {
+                                0.0
+                            } else {
+                                NEVER
+                            }
+                        }
+                        _ => rules::room_cost(item.kind, room.kind),
+                    })
+                    .collect();
+                let least = costs.iter().copied().fold(NEVER, f32::min);
+                costs.into_iter().map(|c| if c == NEVER { c } else { c - least }).collect()
+            })
+            .collect();
+        let has = |kinds: &[Kind]| items.iter().any(|i| kinds.contains(&i.kind));
+        let tv_anchors: &[Kind] = if has(&[Kind::Sofa, Kind::Sectional]) {
+            &[Kind::Sofa, Kind::Sectional]
+        } else {
+            &[Kind::Bed]
+        };
+        let table = |test: &dyn Fn(&Item, &Item) -> bool| -> Vec<Vec<bool>> {
+            items.iter().map(|i| items.iter().map(|j| test(i, j)).collect()).collect()
+        };
+        let anchored = table(&|i, j| {
+            let kinds = if i.kind == Kind::TvStand { tv_anchors } else { rules::anchors(i.kind) };
+            kinds.contains(&j.kind)
+        });
+        let companions = table(&|i, j| rules::companions(i.kind, j.kind));
+
+        let narrow = Walkable::new(&field, rules::SQUEEZE / 2.0);
+        let wide = Walkable::new(&field, WALKWAY / 2.0 - 5.0);
+        let mut areas = Areas::default();
+        wide.connect(&mut areas);
+        let empty_area = wide.main_area(&areas).max(1.0);
+        narrow.connect(&mut areas);
+        let portals =
+            field.portals.iter().copied().filter(|&p| narrow.reaches(&areas, p)).collect();
+        let scratch = Scratch { walkable: narrow.clone(), areas, slots: Vec::new() };
+        let main = |r: &usize| {
+            matches!(field.rooms[*r].kind, RoomKind::Living | RoomKind::Bedroom | RoomKind::Office)
+        };
+        let anchor =
+            |i: &&Item| matches!(i.kind, Kind::Bed | Kind::Sofa | Kind::Sectional | Kind::Desk);
+        Judge {
+            main_rooms: (0..field.rooms.len()).filter(main).collect(),
+            anchor_pieces: items.iter().filter(anchor).count(),
+            bedrooms: field.rooms.iter().filter(|r| r.kind == RoomKind::Bedroom).count(),
+            scratch: RefCell::new(scratch),
+            field,
+            items,
+            room_costs,
+            tv_anchors,
+            zones,
+            anchored,
+            companions,
+            narrow,
+            wide,
+            portals,
+            empty_area,
+        }
+    }
+
+    pub fn body(&self, i: usize, center: Point, turn: u8) -> Body {
+        let item = &self.items[i];
+        let mut parts = [Rect::default(); 2];
+        let mut count = 0;
+        for part in item.footprint(center, turn) {
+            parts[count] = part;
+            count += 1;
+        }
+        let room = self.field.room_at(center);
+        let flat = is_flat(item.kind);
+        let legal = room.is_some_and(|r| self.room_costs[i][r] < NEVER)
+            && parts[..count].iter().all(|p| self.field.fits(p, flat));
+        Body {
+            center,
+            turn: turn % 4,
+            bounds: item.bounds(center, turn),
+            room,
+            legal,
+            parts,
+            count,
+        }
+    }
+
+    pub fn clashes(&self, i: usize, a: &Body, j: usize, b: &Body) -> bool {
+        is_flat(self.items[i].kind) == is_flat(self.items[j].kind) && clash(a, b)
+    }
+
+    /// Cost of leaving an item out.
+    pub fn missing(&self, i: usize) -> f32 {
+        let item = &self.items[i];
+        match item.kind {
+            Kind::Bed => 60.0,
+            Kind::Sofa | Kind::Sectional | Kind::Desk | Kind::DiningTable => 35.0,
+            Kind::Plant | Kind::Lamp | Kind::Rug | Kind::SideTable => 12.0,
+            _ => 20.0,
+        }
+    }
+
+    fn share(&self, i: usize, bodies: &Bodies) -> f32 {
+        match &bodies[i] {
+            Some(body) => self.piece(i, body, bodies).total(),
+            None => self.missing(i),
+        }
+    }
+
+    /// Each item's own part of the cost.
+    pub fn shares(&self, bodies: &Bodies) -> Vec<f32> {
+        (0..bodies.len()).map(|i| self.share(i, bodies)).collect()
+    }
+
+    pub fn cost(&self, bodies: &Bodies) -> f32 {
+        self.total(bodies, &self.shares(bodies), NEVER)
+    }
+
+    /// Updates `shares` from those of `before`, given the only items that differ between the two.
+    pub fn update(&self, before: &Bodies, bodies: &Bodies, moved: &[usize], shares: &mut [f32]) {
+        for i in 0..bodies.len() {
+            let touched = moved.contains(&i)
+                || self.items[i].kind == Kind::TvStand
+                || bodies[i].as_ref().is_some_and(|b| {
+                    let near = b.bounds.grown(REACH);
+                    moved.iter().any(|&m| {
+                        self.anchored[i][m]
+                            || [&before[m], &bodies[m]]
+                                .into_iter()
+                                .flatten()
+                                .any(|o| o.bounds.overlap(&near) > 0.0)
+                            || self.items[i].kind == Kind::Bed && self.items[m].kind == Kind::Bed
+                    })
+                });
+            if touched {
+                shares[i] = self.share(i, bodies);
+            }
+        }
+    }
+
+    /// The full cost, or some number above `limit` once it is certain to exceed that.
+    pub fn total(&self, bodies: &Bodies, shares: &[f32], limit: f32) -> f32 {
+        let mut cost = shares.iter().sum::<f32>();
+        if cost > limit {
+            return cost;
+        }
+        cost += self.balance(bodies) + BARE_ROOM * self.bare_rooms(bodies) as f32;
+        if cost > limit {
+            return cost;
+        }
+        let mut flow = self.walk(bodies);
+        if cost + self.flow_cost(&flow) > limit {
+            return cost + self.flow_cost(&flow);
+        }
+        self.stroll(bodies, &mut flow);
+        cost + self.flow_cost(&flow) + OPENNESS * (1.0 - flow.open)
+    }
+
+    fn flow_cost(&self, flow: &Flow) -> f32 {
+        flow.cut_doors as f32 * 12.0
+            + flow.unreachable.len() as f32 * 6.0
+            + flow.tight_doors as f32 * 0.8
+    }
+
+    fn piece(&self, i: usize, body: &Body, bodies: &Bodies) -> Piece {
+        let item = &self.items[i];
+        let others = || {
+            bodies
+                .iter()
+                .enumerate()
+                .filter_map(move |(j, b)| Some((j, b.as_ref()?)))
+                .filter(move |(j, _)| *j != i)
+        };
+        let mut piece = Piece::default();
+        if !body.legal {
+            piece.illegal += ILLEGAL;
+        }
+        for (j, other) in others() {
+            if j < i && self.clashes(i, body, j, other) {
+                piece.illegal += ILLEGAL;
+            }
+            if j < i
+                && item.kind == Kind::Bed
+                && self.items[j].kind == Kind::Bed
+                && self.bedrooms > 1
+                && body.room == other.room
+            {
+                piece.room += 6.0;
+            }
+        }
+
+        let blocked = |zone: &Zone| {
+            let at = Rect::around([
+                body.center + zone.at.min.turned(body.turn),
+                body.center + zone.at.max.turned(body.turn),
+            ]);
+            let taken: f32 = others()
+                .filter(|(j, _)| !self.companions[i][*j])
+                .filter(|(_, b)| b.bounds.overlap(&at) > 0.0)
+                .flat_map(|(_, b)| b.parts())
+                .map(|p| p.overlap(&at))
+                .sum();
+            let area = (at.width() * at.height()).max(1.0);
+            zone.weight * (self.field.walled(&at) + taken / area).min(1.0)
+        };
+        let zones = &self.zones[i];
+        if item.kind == Kind::Bed && item.width < 130.0 {
+            piece.crowding += blocked(&zones[0]) + blocked(&zones[1]).min(blocked(&zones[2]));
+        } else {
+            piece.crowding += zones.iter().map(blocked).sum::<f32>();
+        }
+
+        if !is_flat(item.kind) {
+            piece.crowding += 3.0 * self.field.before_counter(&body.bounds);
+        }
+        if item.kind == Kind::Rug {
+            let straddling = others().filter(|(j, b)| {
+                let covered =
+                    b.bounds.overlap(&body.bounds) / (b.bounds.width() * b.bounds.height());
+                let legs = matches!(
+                    self.items[*j].kind,
+                    Kind::DiningTable | Kind::DiningChair | Kind::Desk | Kind::OfficeChair
+                );
+                legs && covered > 0.02 && covered < 0.95
+            });
+            piece.crowding += straddling.count() as f32;
+        }
+
+        piece.position = self.position(item, body);
+        piece.glare = match (item.kind, item.height) {
+            (Kind::Bed, _) => 1.0,
+            (Kind::Plant | Kind::Lamp, _) => 0.0,
+            (_, h) if h > 95.0 => 5.0,
+            (_, h) if h > 70.0 => 0.7,
+            _ => 0.0,
+        } * self.field.glazed(&body.bounds);
+        if self.anchored[i].contains(&true) {
+            piece.grouping = grouping_weight(item.kind) * self.grouping(i, body, bodies);
+        }
+        piece.room += body.room.map_or(0.0, |r| self.room_costs[i][r]).min(10.0);
+        piece
+    }
+
+    fn position(&self, item: &Item, body: &Body) -> f32 {
+        let run = |x: f32, y: f32, turn: u8| {
+            self.field.run(body.center + pt(x, y).turned(body.turn), body.turn + turn)
+        };
+        let (w, d) = (item.width / 2.0 - 2.0, item.depth / 2.0 - 2.0);
+        let pull = rules::wall_pull(item.kind);
+        let mut cost = 0.0;
+        let (left, right) = (run(-w, 0.0, 1), run(w, 0.0, 3));
+        if matches!(item.kind, Kind::Plant | Kind::Lamp) {
+            let (up, down) = (run(0.0, -d, 2), run(0.0, d, 0));
+            let gap = left.min(right) + up.min(down);
+            cost += pull * (gap / 200.0).min(1.0);
+        } else if pull > 0.0 {
+            let gap = [-w, 0.0, w].map(|x| (run(x, -d, 2) - 2.0).max(0.0));
+            cost += pull * (gap.iter().sum::<f32>() / 90.0).min(1.0);
+            if pull >= 1.2 {
+                let awkward = |g: f32| if g > 6.0 && g < 45.0 { 0.6 } else { 0.0 };
+                cost += awkward(left) + awkward(right);
+            }
+        }
+        if matches!(item.kind, Kind::Bed | Kind::Sofa | Kind::TvStand | Kind::DiningTable) {
+            cost += 0.8 * (left - right).abs() / (left + right + 30.0);
+        }
+        let room = body.room.map(|r| &self.field.rooms[r]);
+        if let Some(room) = room.filter(|r| !r.windows.is_empty())
+            && matches!(item.kind, Kind::Desk | Kind::Plant)
+        {
+            let near =
+                room.windows.iter().map(|w| w.distance(body.center)).fold(f32::MAX, f32::min);
+            cost += ((near - 100.0) / 250.0).clamp(0.0, 1.0);
+        }
+        cost
+    }
+
+    /// 0 when the item sits exactly where it belongs beside its partner, 1 when unrelated.
+    fn grouping(&self, i: usize, body: &Body, bodies: &Bodies) -> f32 {
+        let item = &self.items[i];
+        let mut best = 1.0f32;
+        for (j, anchor) in bodies.iter().enumerate() {
+            let Some(anchor) = anchor else { continue };
+            if !self.anchored[i][j] || anchor.room != body.room {
+                continue;
+            }
+            let miss = if item.kind == Kind::TvStand {
+                self.viewing(i, body, j, anchor, bodies)
+            } else {
+                self.nearest_slot(i, body, j, anchor).0
+            };
+            best = best.min(miss);
+        }
+        best
+    }
+
+    pub fn nearest_slot(&self, i: usize, body: &Body, j: usize, anchor: &Body) -> (f32, f32) {
+        let item = &self.items[i];
+        let slots = &mut self.scratch.borrow_mut().slots;
+        rules::slots(&self.items[j], item, slots);
+        let mut best = (1.0f32, f32::MAX);
+        for slot in slots.iter() {
+            let away = body.center.distance(anchor.center + slot.offset.turned(anchor.turn));
+            let twist = (body.turn + 8 - anchor.turn - slot.turn) % 4;
+            let twist = match item.kind {
+                Kind::Lamp | Kind::SideTable => 0,
+                Kind::Rug | Kind::CoffeeTable => twist % 2,
+                _ => twist,
+            };
+            let miss = (away / 120.0 + if twist == 0 { 0.0 } else { 0.6 } + slot.extra).min(1.0);
+            if miss < best.0 {
+                best = (miss, away);
+            }
+        }
+        best
+    }
+
+    fn viewing(&self, i: usize, tv: &Body, j: usize, seat: &Body, bodies: &Bodies) -> f32 {
+        let to = tv.center - seat.center;
+        let ahead = to.dot(seat.facing());
+        let aside = (to.length().powi(2) - ahead * ahead).max(0.0).sqrt();
+        if ahead <= 0.0 || (tv.turn + 2) % 4 != seat.turn {
+            return 1.0;
+        }
+        let distance = ahead - self.items[j].depth / 2.0;
+        let off = (170.0 - distance).max(distance - 360.0).max(0.0);
+        let sight = Rect::around([tv.center, seat.center]).grown(15.0);
+        let hidden = bodies.iter().enumerate().any(|(k, b)| {
+            k != i
+                && k != j
+                && self.items[k].height > 75.0
+                && b.as_ref().is_some_and(|b| b.bounds.overlap(&sight) > 0.0)
+        });
+        ((aside / 200.0) + off / 200.0 + if hidden { 0.5 } else { 0.0 }).min(1.0)
+    }
+
+    fn balance(&self, bodies: &Bodies) -> f32 {
+        self.field
+            .rooms
+            .iter()
+            .enumerate()
+            .map(|(r, room)| {
+                let (mut mass, mut lean) = (0.0, pt(0.0, 0.0));
+                for (i, body) in bodies.iter().enumerate() {
+                    let Some(body) = body.as_ref().filter(|b| b.room == Some(r)) else { continue };
+                    let item = &self.items[i];
+                    if is_flat(item.kind) {
+                        continue;
+                    }
+                    let m = item.width * item.depth * (1.0 + item.height / 100.0);
+                    mass += m;
+                    lean = lean + (body.center - room.center) * m;
+                }
+                let half = pt(room.bounds.width(), room.bounds.height()).length() / 2.0;
+                if mass > 0.0 { (lean.length() / mass / half).min(1.0) } else { 0.0 }
+            })
+            .sum::<f32>()
+            * 1.5
+    }
+
+    /// Main rooms left bare although there is enough furniture to use them all.
+    fn bare_rooms(&self, bodies: &Bodies) -> usize {
+        let lived_in = |r: &usize| {
+            bodies.iter().zip(&self.items).any(|(b, item)| {
+                item.width * item.depth > 3_500.0
+                    && !is_flat(item.kind)
+                    && b.as_ref().is_some_and(|b| b.room == Some(*r))
+            })
+        };
+        let bare = self.main_rooms.iter().filter(|r| !lived_in(r)).count();
+        bare.saturating_sub(self.main_rooms.len().saturating_sub(self.anchor_pieces))
+    }
+
+    fn flow(&self, bodies: &Bodies) -> Flow {
+        let mut flow = self.walk(bodies);
+        self.stroll(bodies, &mut flow);
+        flow
+    }
+
+    fn fill<T>(
+        &self,
+        from: &Walkable,
+        bodies: &Bodies,
+        then: impl FnOnce(&Walkable, &Areas) -> T,
+    ) -> T {
+        let Scratch { walkable, areas, .. } = &mut *self.scratch.borrow_mut();
+        walkable.reset(from);
+        for (item, body) in self.items.iter().zip(bodies) {
+            let Some(body) = body.as_ref().filter(|_| !is_flat(item.kind)) else { continue };
+            let radius = from.radius() * if movable(item.kind) { 0.4 } else { 1.0 };
+            body.parts().iter().for_each(|p| walkable.block(p, radius));
+        }
+        walkable.connect(areas);
+        then(walkable, areas)
+    }
+
+    /// What a person squeezing through can get to.
+    fn walk(&self, bodies: &Bodies) -> Flow {
+        self.fill(&self.narrow, bodies, |walkable, areas| {
+            let reaches = |p| walkable.reaches(areas, p);
+            Flow {
+                cut_doors: self.portals.iter().filter(|&&p| !reaches(p)).count(),
+                unreachable: (0..bodies.len())
+                    .filter(|&i| {
+                        bodies[i].as_ref().is_some_and(|b| !self.accessible(i, b, reaches))
+                    })
+                    .collect(),
+                ..Flow::default()
+            }
+        })
+    }
+
+    /// What is left for walking comfortably.
+    fn stroll(&self, bodies: &Bodies, flow: &mut Flow) {
+        self.fill(&self.wide, bodies, |walkable, areas| {
+            let tight = self.portals.iter().filter(|&&p| !walkable.reaches(areas, p)).count();
+            flow.tight_doors = tight.saturating_sub(flow.cut_doors);
+            flow.open = (walkable.main_area(areas) / self.empty_area).min(1.0);
+        });
+    }
+
+    fn accessible(&self, i: usize, body: &Body, reaches: impl Fn(Point) -> bool) -> bool {
+        let item = &self.items[i];
+        let (w, d) = (item.width / 2.0, item.depth / 2.0);
+        let away = rules::SQUEEZE / 2.0 + 11.0;
+        let probe = |x: f32, y: f32| reaches(body.center + pt(x, y).turned(body.turn));
+        let front = || [0.0, -w * 0.6, w * 0.6].into_iter().any(|x| probe(x, d + away));
+        let sides =
+            || [-w - away, w + away].into_iter().any(|x| probe(x, 0.0) || probe(x, d * 0.7));
+        match item.kind {
+            Kind::Rug
+            | Kind::Lamp
+            | Kind::Plant
+            | Kind::DiningChair
+            | Kind::OfficeChair
+            | Kind::SideTable
+            | Kind::Nightstand
+            | Kind::CoffeeTable => true,
+            Kind::Dresser | Kind::Wardrobe | Kind::Bookshelf | Kind::TvStand => front(),
+            _ => front() || sides(),
+        }
+    }
+
+    /// Scores any arrangement, including one with overlaps made by hand.
+    pub fn evaluate(&self, placements: &[Placement]) -> Layout {
+        let mut bodies: Bodies = vec![None; self.items.len()];
+        for p in placements {
+            if let Some(i) = self.items.iter().position(|i| i.id == p.item) {
+                bodies[i] = Some(self.body(i, p.center, p.turn));
+            }
+        }
+        self.layout(&bodies)
+    }
+
+    pub fn layout(&self, bodies: &Bodies) -> Layout {
+        let flow = self.flow(bodies);
+        let mut sum = Piece::default();
+        let mut worst: Vec<(f32, String)> = Vec::new();
+        let (mut placements, mut left_out) = (Vec::new(), Vec::new());
+        for (i, body) in bodies.iter().enumerate() {
+            let item = &self.items[i];
+            let name = in_sentence(&item.name);
+            let Some(body) = body else {
+                left_out.push(item.id);
+                continue;
+            };
+            placements.push(Placement { item: item.id, center: body.center, turn: body.turn });
+            let piece = self.piece(i, body, bodies);
+            sum.crowding += piece.crowding;
+            sum.position += piece.position;
+            sum.grouping += piece.grouping;
+            sum.glare += piece.glare;
+            let mut note = |weight: f32, text: String| worst.push((weight, text));
+            if !body.legal {
+                note(20.0, format!("The {name} is in a wall or doorway"));
+            } else if piece.illegal > 0.0 {
+                note(20.0, format!("The {name} overlaps something"));
+            } else if flow.unreachable.contains(&i) {
+                note(6.0, format!("The {name} is hard to get to"));
+            } else if piece.crowding > 1.2 {
+                note(piece.crowding, format!("It is tight around the {name}"));
+            }
+            if piece.glare > 1.0 {
+                note(piece.glare, format!("The {name} covers a window"));
+            }
+            if item.kind == Kind::TvStand && piece.grouping > 3.5 {
+                note(piece.grouping, "The TV is hard to see from the seating".into());
+            }
+        }
+        if flow.cut_doors > 0 {
+            worst.push((12.0, "A doorway is blocked".into()));
+        }
+        if flow.open < 0.35 && !left_out.is_empty() {
+            worst.push((3.0, "This is more furniture than the space can take".into()));
+        } else if flow.open < 0.35 {
+            worst.push((3.0, "It all fits, but leaves little room to move".into()));
+        }
+        worst.sort_by(|a, b| b.0.total_cmp(&a.0));
+        worst.dedup_by(|a, b| a.1 == b.1);
+
+        let open_area = {
+            let Scratch { walkable, areas, .. } = &mut *self.scratch.borrow_mut();
+            walkable.swept_area(areas)
+        };
+        let n = placements.len().max(1) as f32;
+        let ease = |cost: f32| (-cost).exp();
+        let comfort = ease((sum.crowding + sum.grouping + sum.glare) / n / 1.6);
+        let balance = ease((self.balance(bodies) + sum.position) / n / 1.6);
+        let walk = ease(self.flow_cost(&flow) / 10.0);
+        let cost = self.cost(bodies);
+        Layout {
+            placements,
+            left_out,
+            score: Score {
+                total: 100.0 * ease(cost / (12.0 + 2.5 * self.items.len() as f32)),
+                flow: walk,
+                comfort,
+                balance,
+                openness: flow.open,
+                open_area,
+                notes: worst.into_iter().map(|(_, text)| text).collect(),
+            },
+        }
+    }
+}
+
+/// "Coffee table" to "coffee table", but "TV stand" stays.
+fn in_sentence(name: &str) -> String {
+    let mut chars = name.chars();
+    match (chars.next(), chars.clone().next()) {
+        (Some(first), second) if !second.is_some_and(char::is_uppercase) => {
+            first.to_lowercase().chain(chars).collect()
+        }
+        _ => name.into(),
+    }
+}
+
+fn zones(item: &Item) -> Vec<Zone> {
+    let gap = rules::clearance(item.kind);
+    let (w, d) = (item.width / 2.0, item.depth / 2.0);
+    let zone = |x0: f32, y0: f32, x1: f32, y1: f32, weight: f32| Zone {
+        at: Rect { min: pt(x0, y0), max: pt(x1, y1) },
+        weight,
+    };
+    let (front, side) = match item.kind {
+        Kind::Dresser | Kind::Wardrobe | Kind::Desk => (4.0, 0.0),
+        Kind::Bed => (1.5, 2.0),
+        Kind::DiningTable => (1.5, 0.8),
+        _ => (2.0, 0.0),
+    };
+    let mut out = Vec::new();
+    if gap.front > 0.0 {
+        out.push(zone(-w, d, w, d + gap.front, front));
+    }
+    if gap.sides > 0.0 {
+        let head = if item.kind == Kind::Bed { 45.0 } else { 0.0 };
+        out.push(zone(-w - gap.sides, head - d, -w, d, side));
+        out.push(zone(w, head - d, w + gap.sides, d, side));
+    }
+    if gap.back > 0.0 {
+        out.push(zone(-w, -d - gap.back, w, -d, front));
+    }
+    out
+}
