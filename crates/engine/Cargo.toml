@@ -8,6 +8,11 @@ authors.workspace = true
 
 [dependencies]
 fastrand = "2"
+image.workspace = true
+ocrs = { version = "0.14", default-features = false, features = ["rten"] }
+rten = { version = "0.28", default-features = false, features = ["onnx_format", "rten_format"] }
+rten-imageproc = "0.28"
+rten-tensor = "0.28"
 serde.workspace = true
 
 [dev-dependencies]
