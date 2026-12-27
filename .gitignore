@@ -1,0 +1,8 @@
+/target
+/result
+/models
+dist
+.direnv
+.remember
+__pycache__
+.venv

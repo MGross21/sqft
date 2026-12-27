@@ -1,0 +1,20 @@
+default:
+    @just --list
+
+# Open the app on this computer
+dev: models
+    cd crates/web && trunk serve --release --open
+
+# Build the site into crates/web/dist
+build: models
+    cd crates/web && trunk build --release
+
+# Download the models that read plans and photos
+models:
+    scripts/models.sh
+
+check:
+    cargo fmt --check
+    cargo clippy -p sqft-engine --all-targets
+    cargo clippy -p sqft-web --target wasm32-unknown-unknown
+    cargo test -p sqft-engine --release
