@@ -32,7 +32,7 @@ pub fn polygon(points: &[Point]) -> String {
     out
 }
 
-fn band(a: Point, b: Point, half: f32) -> [Point; 4] {
+pub(super) fn band(a: Point, b: Point, half: f32) -> [Point; 4] {
     let side = (b - a).unit().turned(1) * half;
     [a + side, b + side, b - side, a - side]
 }
@@ -63,14 +63,14 @@ pub fn host(plan: &Plan, o: &Opening) -> Option<usize> {
         .map(|(i, _)| i)
 }
 
-fn thickness(plan: &Plan, o: &Opening) -> f32 {
+pub(super) fn thickness(plan: &Plan, o: &Opening) -> f32 {
     let near = |w: &&Wall| [o.a, o.b].iter().any(|p| p.distance_to_segment(w.a, w.b) < w.thickness);
     let wall = host(plan, o).map(|i| &plan.walls[i]).or_else(|| plan.walls.iter().find(near));
     wall.map_or(12.0, |w| w.thickness)
 }
 
 /// How far a wall end runs on so that corners close up; zero where it stops at an opening or in the open.
-fn reach(plan: &Plan, index: usize, end: Point) -> f32 {
+pub(super) fn reach(plan: &Plan, index: usize, end: Point) -> f32 {
     if plan.openings.iter().any(|o| o.a.distance(end) < 4.0 || o.b.distance(end) < 4.0) {
         return 0.0;
     }
@@ -80,41 +80,55 @@ fn reach(plan: &Plan, index: usize, end: Point) -> f32 {
     joins.map(|(_, w)| w.thickness / 2.0).fold(0.0, f32::max)
 }
 
+/// The openings that cut a wall, with where they start and end along it.
+pub(super) fn cuts<'a>(plan: &'a Plan, w: &Wall) -> Vec<(f32, f32, &'a Opening)> {
+    let dir = (w.b - w.a).unit();
+    let mut cuts: Vec<_> = plan
+        .openings
+        .iter()
+        .filter(|o| {
+            (o.b - o.a).unit().dot(dir).abs() > 0.97
+                && [o.a, o.b].iter().all(|p| {
+                    let q = *p - w.a;
+                    (q.x * dir.y - q.y * dir.x).abs() < w.thickness / 2.0 + 6.0
+                })
+        })
+        .map(|o| {
+            let (s, t) = ((o.a - w.a).dot(dir), (o.b - w.a).dot(dir));
+            (s.min(t), s.max(t), o)
+        })
+        .collect();
+    cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
+    cuts
+}
+
+/// The solid stretches of a wall, as start and end along it.
+pub(super) fn stretches(plan: &Plan, index: usize) -> Vec<(f32, f32)> {
+    let w = &plan.walls[index];
+    let mut at = -reach(plan, index, w.a);
+    let end = w.a.distance(w.b) + reach(plan, index, w.b);
+    let mut out = Vec::new();
+    for (s, t, _) in cuts(plan, w) {
+        if s >= end {
+            break;
+        }
+        if s > at + 0.5 {
+            out.push((at, s));
+        }
+        at = at.max(t);
+    }
+    if end > at + 0.5 {
+        out.push((at, end));
+    }
+    out
+}
+
 pub(super) fn wall_pieces(plan: &Plan) -> Vec<[Point; 4]> {
     let mut out = Vec::new();
     for (i, w) in plan.walls.iter().enumerate() {
         let dir = (w.b - w.a).unit();
-        let len = w.a.distance(w.b);
-        let mut cuts: Vec<(f32, f32)> = plan
-            .openings
-            .iter()
-            .filter(|o| {
-                (o.b - o.a).unit().dot(dir).abs() > 0.97
-                    && [o.a, o.b].iter().all(|p| {
-                        let q = *p - w.a;
-                        (q.x * dir.y - q.y * dir.x).abs() < w.thickness / 2.0 + 6.0
-                    })
-            })
-            .map(|o| {
-                let (s, t) = ((o.a - w.a).dot(dir), (o.b - w.a).dot(dir));
-                (s.min(t), s.max(t))
-            })
-            .collect();
-        cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let mut at = -reach(plan, i, w.a);
-        let end = len + reach(plan, i, w.b);
-        for (s, t) in cuts {
-            if s >= end {
-                break;
-            }
-            if s > at + 0.5 {
-                out.push(band(w.a + dir * at, w.a + dir * s, w.thickness / 2.0));
-            }
-            at = at.max(t);
-        }
-        if end > at + 0.5 {
-            out.push(band(w.a + dir * at, w.a + dir * end, w.thickness / 2.0));
-        }
+        let piece = |(s, t)| band(w.a + dir * s, w.a + dir * t, w.thickness / 2.0);
+        out.extend(stretches(plan, i).into_iter().map(piece));
     }
     out
 }
@@ -177,17 +191,40 @@ pub fn opening(o: &Opening, thick: f32) -> String {
     }
 }
 
-/// Counters, tubs and other built-ins, dressed by the room they sit in.
-pub(super) fn fixtures(plan: &Plan) -> String {
+pub(super) enum Fixture {
+    Toilet,
+    Tub,
+    Vanity,
+    Fridge,
+    /// Where the sink and the hob sit along it, from its middle.
+    Counter {
+        sink: Option<f32>,
+        hob: Option<f32>,
+    },
+}
+
+/// Its back is up (-y) before turning. A toilet is `long` from back to front, the others from side to side.
+pub(super) struct BuiltIn {
+    pub what: Fixture,
+    pub center: Point,
+    /// Quarter turns clockwise.
+    pub turn: u8,
+    pub long: f32,
+    pub short: f32,
+}
+
+/// Names the blocked spots by their size and the room they sit in.
+pub(super) fn built_ins(plan: &Plan) -> Vec<BuiltIn> {
     let mut kitchen = Kitchen::default();
-    let mut s = String::new();
     let mut order: Vec<&Rect> = plan.blocked.iter().collect();
     order.sort_by(|a, b| (b.width() * b.height()).total_cmp(&(a.width() * a.height())));
-    for b in order {
-        let room = plan.rooms.iter().find(|r| r.contains(b.center()));
-        s += &fixture(b, room, &mut kitchen);
-    }
-    s
+    let find = |b: &Rect| plan.rooms.iter().find(|r| r.contains(b.center()));
+    order.into_iter().map(|b| built_in(b, find(b), &mut kitchen)).collect()
+}
+
+/// Counters, tubs and other built-ins, dressed by the room they sit in.
+pub(super) fn fixtures(plan: &Plan) -> String {
+    built_ins(plan).iter().map(fixture).collect()
 }
 
 #[derive(Default)]
@@ -205,12 +242,40 @@ fn backing(b: &Rect, room: Option<&Room>, along: bool) -> u8 {
     if gaps[choices[0]] <= gaps[choices[1]] { choices[0] as u8 } else { choices[1] as u8 }
 }
 
-fn fixture(b: &Rect, room: Option<&Room>, kitchen: &mut Kitchen) -> String {
+fn built_in(b: &Rect, room: Option<&Room>, kitchen: &mut Kitchen) -> BuiltIn {
     let kind = room.map_or(RoomKind::Other, |r| r.kind);
-    let (w, h, c) = (b.width(), b.height(), b.center());
+    let (w, h) = (b.width(), b.height());
     let (long, short) = (w.max(h), w.min(h));
     let toilet = kind == RoomKind::Bathroom && (50.0..80.0).contains(&long) && short < 48.0;
     let turn = backing(b, room, (w >= h) != toilet);
+    let cooks = matches!(kind, RoomKind::Kitchen | RoomKind::Living | RoomKind::Dining);
+    let what = match kind {
+        _ if toilet => Fixture::Toilet,
+        RoomKind::Bathroom if long > 115.0 && short > 55.0 => Fixture::Tub,
+        RoomKind::Bathroom => Fixture::Vanity,
+        _ if cooks && short > 55.0 && long < 95.0 && !kitchen.fridge => {
+            kitchen.fridge = true;
+            Fixture::Fridge
+        }
+        _ if cooks && long > 95.0 && short > 45.0 => {
+            let (both, had_sink) = (long > 160.0, kitchen.sink);
+            let sink = (!had_sink).then_some(if both { -long * 0.2 } else { 0.0 });
+            let hob = (!kitchen.hob && (both || had_sink)).then_some(if both {
+                long * 0.24
+            } else {
+                0.0
+            });
+            kitchen.sink = true;
+            kitchen.hob |= hob.is_some();
+            Fixture::Counter { sink, hob }
+        }
+        _ => Fixture::Counter { sink: None, hob: None },
+    };
+    BuiltIn { what, center: b.center(), turn, long, short }
+}
+
+fn fixture(b: &BuiltIn) -> String {
+    let BuiltIn { center: c, turn, long, short, .. } = *b;
     let rect = |class: &str, x: f32, y: f32, w: f32, h: f32, r: f32| {
         let (x, y) = (x - w / 2.0, y - h / 2.0);
         format!(
@@ -231,29 +296,27 @@ fn fixture(b: &Rect, room: Option<&Room>, kitchen: &mut Kitchen) -> String {
             short / 2.0 - 3.5,
             long / 2.0
         );
-    let cooks = matches!(kind, RoomKind::Kitchen | RoomKind::Living | RoomKind::Dining);
-    let inner = match kind {
-        _ if toilet => {
+    let inner = match b.what {
+        Fixture::Toilet => {
             rect("counter", 0.0, -long / 2.0 + 9.0, short, 18.0, 3.0)
                 + &rect("counter-edge", 0.0, -long / 2.0 + 9.0, 9.0, 4.0, 2.0)
                 + &oval("counter", 0.0, 8.0, short * 0.44, long / 2.0 - 9.0)
                 + &oval("basin", 0.0, 9.0, short * 0.3, long / 2.0 - 17.0)
         }
-        RoomKind::Bathroom if long > 115.0 && short > 55.0 => {
+        Fixture::Tub => {
             rect("counter", 0.0, 0.0, long, short, 4.0)
                 + &rect("basin", 0.0, 0.0, long - 16.0, short - 16.0, 24.0)
                 + &rect("counter-edge", 4.0, 0.0, long - 34.0, short - 30.0, 20.0)
                 + &oval("ring", -long / 2.0 + 26.0, 0.0, 2.6, 2.6)
                 + &format!(r#"<path class="tap" d="M{0:.1} -6v12M{0:.1} 0h9"/>"#, -long / 2.0 + 5.0)
         }
-        RoomKind::Bathroom => {
+        Fixture::Vanity => {
             let ry = short * 0.3;
             slab + &oval("basin", 0.0, 3.0, (long * 0.3).min(25.0), ry)
                 + &oval("ring", 0.0, 4.0, 2.0, 2.0)
                 + &tap(0.0, -short / 2.0 + 5.0)
         }
-        _ if cooks && short > 55.0 && long < 95.0 && !kitchen.fridge => {
-            kitchen.fridge = true;
+        Fixture::Fridge => {
             rect("counter", 0.0, 0.0, long, short, 3.0)
                 + &format!(
                     r#"<path class="ln" d="M{0:.1} {1:.1}H{2:.1}M0 {1:.1}V{3:.1}"/>"#,
@@ -267,18 +330,14 @@ fn fixture(b: &Rect, room: Option<&Room>, kitchen: &mut Kitchen) -> String {
                     short / 2.0 - 3.0
                 )
         }
-        _ if cooks && long > 95.0 && short > 45.0 => {
-            let (mut s, both, had_sink) = (slab, long > 160.0, kitchen.sink);
-            if !kitchen.sink {
-                kitchen.sink = true;
-                let x = if both { -long * 0.2 } else { 0.0 };
+        Fixture::Counter { sink, hob } => {
+            let mut s = slab;
+            if let Some(x) = sink {
                 s += &rect("basin", x, 3.0, 50.0, short * 0.6, 5.0);
                 s += &oval("ring", x, 4.0, 2.4, 2.4);
                 s += &tap(x, -short / 2.0 + 6.0);
             }
-            if !kitchen.hob && (both || had_sink) {
-                kitchen.hob = true;
-                let x = if both { long * 0.24 } else { 0.0 };
+            if let Some(x) = hob {
                 s += &rect("hob", x, 0.0, 58.0, short * 0.8, 3.0);
                 for (dx, dy, r) in
                     [(-14.0, -11.0, 8.5), (14.0, -11.0, 6.5), (-14.0, 11.0, 6.5), (14.0, 11.0, 8.5)]
@@ -289,7 +348,6 @@ fn fixture(b: &Rect, room: Option<&Room>, kitchen: &mut Kitchen) -> String {
             }
             s
         }
-        _ => slab,
     };
     format!(
         r#"<g transform="translate({:.1} {:.1}) rotate({})">{inner}</g>"#,
