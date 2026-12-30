@@ -16,6 +16,7 @@ pub(super) enum Icon {
     Undo,
     Sun,
     Moon,
+    Sliders,
     Save,
     Print,
     Shuffle,
@@ -53,6 +54,7 @@ pub(super) fn icon(which: Icon) -> impl IntoView {
             "M10 6.8A3.2 3.2 0 1 0 10 13.2A3.2 3.2 0 1 0 10 6.8M10 2.5V4M10 16V17.5M2.5 10H4M16 10H17.5M4.7 4.7L5.8 5.8M14.2 14.2L15.3 15.3M4.7 15.3L5.8 14.2M14.2 5.8L15.3 4.7"
         }
         Icon::Moon => "M15.8 12.2A6.6 6.6 0 0 1 7.8 4.2A6.6 6.6 0 1 0 15.8 12.2Z",
+        Icon::Sliders => "M3 6.5H9M13 6.5H17M11 4.5V8.5M3 13.5H5M9 13.5H17M7 11.5V15.5",
         Icon::Save => "M10 3.5V12.5M6.5 9L10 12.5L13.5 9M4 16H16",
         Icon::Print => "M6 8V3.5H14V8M6 14H3.5V8H16.5V14H14M6 12H14V16.5H6Z",
         Icon::Shuffle => {

@@ -24,7 +24,7 @@ Give it a screenshot of a floor plan and a list of what you own. It redraws the 
 | 1. Drop in a floor plan | 2. Add your furniture | 3. Flip through layouts |
 | :---: | :---: | :---: |
 | <img src="./assets/plan.png" alt="The redrawn plan next to the original picture"> | <img src="./assets/furniture.png" alt="The furniture picker"> | <img src="./assets/layouts.png" alt="A furnished two-bedroom apartment with other layouts below it"> |
-| A screenshot from a listing is fine. If a length looks off, click it and type the real one. | Pick from the list and set the size, or take a photo for an estimate. | Use the arrow keys, or Shuffle for new ideas. Drag a piece where you want it and tape it down to keep it there. |
+| A screenshot from a listing is fine. If a length looks off, click it and type the real one. | Pick from the list and set the size, or take a photo for an estimate. | Use the arrow keys, or Shuffle for new ideas. Drag a piece where you want it and tape it down to keep it there. Switch to 3D to look at it from above or walk through. |
 
 No floor plan yet? Start from a sample apartment or draw your own.
 
@@ -33,6 +33,7 @@ There is nothing to install and no account. Your pictures stay on your device.
 ## Good to know
 
 - Check the plan's size before you trust a tight fit. When the picture has no measurements, sqft estimates the scale from the doors.
+- The 3D preview guesses ceiling and window heights, because floor plans do not show them. Set yours under Walls and light.
 - Sizes from photos are estimates, often within 20% but sometimes far off. Measure anything that has to squeeze in.
 
 ## Run it yourself
@@ -44,4 +45,4 @@ git clone https://github.com/MGross21/sqft && cd sqft
 nix develop -c just dev
 ```
 
-How it works: [arranging furniture](./docs/layout.md), [reading floor plans](./docs/plan-reader.md), [measuring photos](./docs/photo.md).
+How it works: [arranging furniture](./docs/layout.md), [reading floor plans](./docs/plan-reader.md), [measuring photos](./docs/photo.md), [the 3D preview](./docs/preview.md).

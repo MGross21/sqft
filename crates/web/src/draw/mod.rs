@@ -3,6 +3,7 @@
 mod furniture;
 mod pen;
 mod plan;
+pub mod solid;
 
 pub use furniture::{TONES, default_tone, furniture, swatch};
 pub use plan::{DEFS, host, label_spot, opening, plan, polygon};

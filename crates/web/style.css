@@ -234,6 +234,24 @@ button:disabled { cursor: default; }
 .zoom button { width: 40px; height: 40px; display: grid; place-items: center; }
 .zoom button:disabled { color: var(--soft); opacity: 0.5; }
 
+/* 3D preview, laid over the 2D plan, which printing still uses */
+.viewport { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.view-bar { position: relative; z-index: 3; display: flex; gap: 10px; padding: 0 20px 8px; flex: none; }
+.view-bar .switch { margin: 0; }
+.view-bar .switch button { padding: 0 12px; }
+.adjust { min-height: 36px; margin-left: auto; }
+.solid-panel { position: absolute; top: 44px; right: 20px; width: min(330px, calc(100% - 32px)); display: grid; gap: 14px; padding: 16px; background: var(--raised); border-radius: 10px; box-shadow: var(--lift); }
+.solid-panel .switch button { flex: 1; }
+.solid-panel label > span:first-child { display: block; font-size: 0.875rem; font-weight: 550; color: var(--soft); margin-bottom: 3px; }
+.solid-panel [type="range"] { width: 100%; height: 28px; padding: 0; border: 0; background: none; accent-color: var(--tape-deep); }
+.solid-view, .solid-view canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.solid-view canvas { touch-action: none; cursor: grab; }
+.solid-view canvas:active { cursor: grabbing; }
+.solid-note { position: absolute; inset: 0; display: grid; place-content: center; padding: 24px; text-align: center; color: var(--soft); background: var(--page); }
+.solid-hint { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 28px); padding: 6px 12px; border-radius: 6px; background: var(--panel); font-size: 0.9375rem; pointer-events: none; }
+.by-touch { display: none; }
+@media screen { .viewport.solid .stage { visibility: hidden; } }
+
 /* Labels and lengths */
 .sheet-svg text { font-family: inherit; text-anchor: middle; fill: var(--ink); pointer-events: none; }
 .room-label text, .preview text { paint-order: stroke; stroke: color-mix(in srgb, var(--floor) 75%, transparent); stroke-linejoin: round; }
@@ -379,6 +397,8 @@ dialog[open] { display: flex; }
 
 @media (pointer: coarse) {
   .camera { display: inline-flex; }
+  .by-mouse { display: none; }
+  .by-touch { display: inline; }
   .zoom { display: none; }
 }
 @media (pointer: fine) {
@@ -407,6 +427,13 @@ dialog[open] { display: flex; }
   .plan-card svg:not(.icon), .blank-sheet { height: 116px; }
 
   .workspace { display: block; height: auto; padding-bottom: 96px; }
+  .viewport { flex: none; }
+  .viewport.solid .stage { height: 56dvh; }
+  .view-bar { padding: 0 16px 8px; }
+  .view-bar .switch button, .adjust { height: 40px; }
+  .adjust { position: relative; overflow: hidden; width: 44px; padding: 0; }
+  .adjust span { position: absolute; clip-path: inset(50%); }
+  .solid-panel { top: 48px; right: 16px; }
   .stage { flex: none; height: clamp(200px, calc((100vw - 24px) * var(--shape) + 24px), 64dvh); }
   .editing .stage { height: clamp(300px, calc((100vw - 68px) * var(--shape) + 90px), 62dvh); }
   .pop { position: fixed; inset: auto 0 0 !important; width: 100%; transform: none; border-radius: 14px 14px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); box-shadow: 0 0 0 100vmax rgb(20 32 40 / 0.25), var(--lift); }
@@ -445,7 +472,8 @@ dialog[open] { display: flex; }
   body { background: #fff; }
   .top .switch, .top .round, .edit, .strip-row, .act, .zoom, .piece-menu, .shelf-head .row, .report .row, .outline, .toast-spot, .meters, .editor { display: none !important; }
   .workspace { display: block; height: auto; }
-  .stage-area { display: block; }
+  .stage-area, .viewport { display: block; }
+  .view-bar, .solid-view { display: none !important; }
   .stage { flex: none; height: min(calc(186mm * var(--shape)), 135mm); break-inside: avoid; }
   .side { overflow: visible; border: 0; background: none; }
   .side section { border: 0 !important; padding: 4mm 0; }
