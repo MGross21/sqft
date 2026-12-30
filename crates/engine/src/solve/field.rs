@@ -8,6 +8,15 @@ const LANDING: f32 = 70.0;
 const DEEPEST_WALL: u32 = 24;
 const WINDOW_REACH: f32 = 45.0;
 const COUNTER_REACH: f32 = 90.0;
+/// Room for the edge and handle of an opening door.
+const DOOR_MARGIN: f32 = 8.0;
+/// How near an open passage a piece counts as standing in it.
+const PASSAGE_REACH: f32 = 15.0;
+/// Floor to keep free on both sides of an opening to a hall.
+const HALL_REACH: f32 = 75.0;
+/// Floor around a door's swing that sofas and beds stay out of.
+const DOOR_SIDE: f32 = 60.0;
+const STOVE_REACH: f32 = 100.0;
 
 /// A plan rasterised for constant-time queries.
 pub struct Field {
@@ -21,6 +30,10 @@ pub struct Field {
     keep_out: Sums,
     windows: Sums,
     counters: Sums,
+    gaps: Sums,
+    stoves: Sums,
+    hall_openings: Vec<Rect>,
+    door_sides: Vec<(Rect, usize)>,
     pub rooms: Vec<RoomInfo>,
     /// A point on each side of every doorway.
     pub portals: Vec<Point>,
@@ -113,6 +126,9 @@ impl Field {
 
         let mut zones = Vec::new();
         let mut glass = Vec::new();
+        let mut gaps = Vec::new();
+        let mut joined = Vec::new();
+        let (mut hall_openings, mut door_sides) = (Vec::new(), Vec::new());
         let (mut portals, mut doorways) = (Vec::new(), Vec::new());
         let locate = |p: Point| {
             let (x, y) = ((p.x - origin.x) / CELL, (p.y - origin.y) / CELL);
@@ -145,11 +161,23 @@ impl Field {
             });
             let depth = faces.iter().flatten().copied().fold(0.0, f32::max);
             doorways.push(Doorway { center: mid, along, width, depth });
+            gaps.push(strip(depth + PASSAGE_REACH, 1.0));
+            gaps.push(strip(depth + PASSAGE_REACH, -1.0));
+            let sides = [normal, normal * -1.0].map(|side| locate(mid + side * (depth + 40.0)));
+            if o.kind == OpeningKind::Passage {
+                if let [Some(a), Some(b)] = sides {
+                    joined.push((a, b));
+                }
+                let hall = |r: &u8| rooms[*r as usize].kind == RoomKind::Hall;
+                if sides.iter().flatten().any(hall) && sides[0] != sides[1] {
+                    hall_openings.push(strip(depth + HALL_REACH, 1.0));
+                    hall_openings.push(strip(depth + HALL_REACH, -1.0));
+                }
+            }
             if o.kind == OpeningKind::Passage && width > 150.0 {
                 zones.push(Rect::around([o.a, o.b]).grown(CELL * 0.75));
                 continue;
             }
-            let sides = [normal, normal * -1.0].map(|side| locate(mid + side * (depth + 40.0)));
             for (i, side) in [normal, normal * -1.0].into_iter().enumerate() {
                 let (Some(r), beyond) = (sides[i], sides[1 - i]) else { continue };
                 let service = beyond.is_some_and(|b| {
@@ -162,8 +190,16 @@ impl Field {
             for (side, face) in [1.0, -1.0].into_iter().zip(faces) {
                 let Some(face) = face else { continue };
                 let swings = o.kind == OpeningKind::Door && o.swings_right == (side > 0.0);
-                zones.push(strip(face + if swings { width.max(LANDING) } else { LANDING }, side));
+                let zone = strip(face + if swings { width.max(LANDING) } else { LANDING }, side);
+                zones.push(if swings { zone.grown(DOOR_MARGIN) } else { zone });
                 let probe = mid + normal * (side * (face + 40.0));
+                if o.kind == OpeningKind::Door
+                    && let Some(r) = locate(probe)
+                {
+                    let aside = pt(along.x.abs(), along.y.abs()) * DOOR_SIDE;
+                    let area = Rect { min: zone.min - aside, max: zone.max + aside };
+                    door_sides.push((area, usize::from(r)));
+                }
                 if locate(probe).is_some() {
                     portals.push(probe);
                 }
@@ -193,6 +229,18 @@ impl Field {
             .collect();
         let at_counter =
             |i: usize| counters.iter().any(|(reach, r)| room[i] == *r && reach.contains(center(i)));
+        let stoves: Vec<(Rect, u8)> = plan
+            .blocked
+            .iter()
+            .filter_map(|b| Some((b.grown(STOVE_REACH), locate(b.center())?)))
+            .filter(|(_, r)| rooms[*r as usize].kind != RoomKind::Bathroom)
+            .collect();
+        let by_stove = |i: usize| {
+            let open_to = |r: u8| {
+                room[i] == r || joined.contains(&(room[i], r)) || joined.contains(&(r, room[i]))
+            };
+            stoves.iter().any(|(reach, r)| reach.contains(center(i)) && open_to(*r))
+        };
         let within = |set: &[Rect], i: usize| set.iter().any(|z| z.contains(center(i)));
 
         Self {
@@ -200,6 +248,10 @@ impl Field {
             keep_out: Sums::new(w, h, |i| wall(i) || blocked[i] || within(&zones, i)),
             windows: Sums::new(w, h, |i| !wall(i) && within(&glass, i)),
             counters: Sums::new(w, h, at_counter),
+            gaps: Sums::new(w, h, |i| within(&gaps, i)),
+            stoves: Sums::new(w, h, by_stove),
+            hall_openings,
+            door_sides,
             origin,
             w,
             h,
@@ -254,8 +306,26 @@ impl Field {
         self.fraction(&self.windows, r).unwrap_or(0.0)
     }
 
+    /// Share of an area that lies in or right beside a doorway or passage.
+    pub fn open(&self, r: &Rect) -> f32 {
+        self.fraction(&self.gaps, r).unwrap_or(0.0)
+    }
+
     pub fn before_counter(&self, r: &Rect) -> f32 {
         self.fraction(&self.counters, r).unwrap_or(0.0)
+    }
+
+    pub fn by_stove(&self, r: &Rect) -> f32 {
+        self.fraction(&self.stoves, r).unwrap_or(0.0)
+    }
+
+    /// The largest share of any one opening to a hall that a piece takes up.
+    pub fn blocks_hall(&self, r: &Rect) -> f32 {
+        most_covered(self.hall_openings.iter(), r)
+    }
+
+    pub fn beside_door(&self, r: &Rect, room: Option<usize>) -> f32 {
+        most_covered(self.door_sides.iter().filter(|d| Some(d.1) == room).map(|d| &d.0), r)
     }
 
     /// Distance to the wall in the direction a piece with this turn faces.
@@ -275,4 +345,8 @@ impl Field {
         };
         (cells - used) * CELL
     }
+}
+
+fn most_covered<'a>(areas: impl Iterator<Item = &'a Rect>, r: &Rect) -> f32 {
+    areas.map(|a| a.overlap(r) / (a.width() * a.height()).max(1.0)).fold(0.0, f32::max)
 }

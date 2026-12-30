@@ -207,7 +207,7 @@ fn shadow(p: &mut Pen, item: &Item) {
         _ => &SHADOW,
     };
     for (s, opacity) in spread {
-        for r in item.footprint(pt(0.0, 0.0), 0) {
+        for r in item.footprint(pt(0.0, 0.0), 0, false) {
             let (c, r) = (r.center(), r.grown(*s));
             p.flat(Color(0x1E2A33), *opacity, (c.x, c.y + 1.0), (r.width(), r.height()), 5.0 + s);
         }
@@ -564,7 +564,7 @@ fn armchair(p: &mut Pen, w: f32, d: f32, c: &Fabric) {
 
 fn sectional(p: &mut Pen, item: &Item, c: &Fabric) {
     let (w, d) = (item.width, item.depth);
-    let parts: Vec<_> = item.footprint(pt(0.0, 0.0), 0).collect();
+    let parts: Vec<_> = item.footprint(pt(0.0, 0.0), 0, false).collect();
     let [seat, chaise] = parts[..] else { return sofa(p, w, d, c, 3) };
     let (x, y) = (w / 2.0, d / 2.0);
     let (long, deep) = (chaise.width(), seat.height());

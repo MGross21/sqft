@@ -391,7 +391,9 @@ impl App {
 
     pub fn turn(self, id: u32) {
         self.halt();
-        self.move_piece(id, |p| p.turn = (p.turn + 1) % 4);
+        let tilts =
+            self.items.with_untracked(|all| all.iter().any(|i| i.id == id && i.kind.tilts()));
+        self.move_piece(id, |p| p.turn_on(tilts));
         self.keep_move();
     }
 

@@ -75,6 +75,11 @@ impl Kind {
         }
     }
 
+    /// Whether it may stand at 45 degrees to the walls.
+    pub const fn tilts(self) -> bool {
+        matches!(self, Self::Armchair)
+    }
+
     /// Common sizes as (name, width, depth, height) in inches; the first is the default.
     pub const fn sizes(self) -> &'static [(&'static str, f32, f32, f32)] {
         match self {
@@ -172,11 +177,25 @@ impl Item {
         }
     }
 
-    /// Solid footprint parts when placed; two for an L-shaped sectional, otherwise one.
-    pub fn footprint(&self, center: Point, turn: u8) -> impl Iterator<Item = Rect> + use<> {
+    /// Half the side of the upright square around the piece when tilted.
+    pub fn tilted_reach(&self) -> f32 {
+        self.width.max(self.depth) * std::f32::consts::FRAC_1_SQRT_2
+    }
+
+    /// Solid footprint parts when placed. Two for an L-shaped sectional or a tilted piece, which they cover with some room to spare.
+    pub fn footprint(
+        &self,
+        center: Point,
+        turn: u8,
+        tilted: bool,
+    ) -> impl Iterator<Item = Rect> + use<> {
         let (w, d) = (self.width / 2.0, self.depth / 2.0);
         let whole = Rect { min: pt(-w, -d), max: pt(w, d) };
-        let (first, second) = if self.kind == Kind::Sectional && self.depth > SEAT_DEPTH + 10.0 {
+        let (first, second) = if tilted {
+            let r = self.tilted_reach();
+            let across = Rect { min: pt(-r, -r / 2.0), max: pt(r, r / 2.0) };
+            (across, Some(Rect { min: pt(-r / 2.0, -r), max: pt(r / 2.0, r) }))
+        } else if self.kind == Kind::Sectional && self.depth > SEAT_DEPTH + 10.0 {
             let seat = Rect { min: pt(-w, -d), max: pt(w, -d + SEAT_DEPTH) };
             let (l, r) =
                 if self.chaise_right { (w - SEAT_DEPTH, w) } else { (-w, -w + SEAT_DEPTH) };
@@ -189,7 +208,11 @@ impl Item {
             .map(move |r| Rect::around([center + r.min.turned(turn), center + r.max.turned(turn)]))
     }
 
-    pub fn bounds(&self, center: Point, turn: u8) -> Rect {
+    pub fn bounds(&self, center: Point, turn: u8, tilted: bool) -> Rect {
+        if tilted {
+            let side = 2.0 * self.tilted_reach();
+            return Rect::centered(center, side, side);
+        }
         let (w, d) = if turn.is_multiple_of(2) {
             (self.width, self.depth)
         } else {

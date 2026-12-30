@@ -8,6 +8,24 @@ pub struct Placement {
     pub center: Point,
     /// Quarter turns clockwise.
     pub turn: u8,
+    /// Another eighth of a turn clockwise.
+    #[serde(default)]
+    pub tilted: bool,
+}
+
+impl Placement {
+    pub fn degrees(&self) -> u32 {
+        u32::from(self.turn) * 90 + if self.tilted { 45 } else { 0 }
+    }
+
+    pub const fn turn_on(&mut self, by_eighths: bool) {
+        if by_eighths && !self.tilted {
+            self.tilted = true;
+        } else {
+            self.tilted = false;
+            self.turn = (self.turn + 1) % 4;
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
