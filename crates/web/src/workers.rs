@@ -134,7 +134,7 @@ impl RoomTask {
                 let at = js_sys::Math::random() * picked.len() as f64;
                 (!picked.is_empty())
                     .then(|| picked.swap_remove(at as usize))
-                    .ok_or("There is no other good way to arrange this room.")
+                    .ok_or("No other good way to arrange this room turned up.")
             }
         }
     }
@@ -196,15 +196,20 @@ fn follow(app: App, run: u32) {
         if app.pool.try_update_value(Pool::settled) != Some(true) {
             return follow(app, run);
         }
-        stop(app);
         let found = app.pool.try_update_value(|p| Some((p.room.take()?, p.found.concat())));
-        if let Some((task, found)) = found.flatten() {
-            let whole = found.iter().filter(|l| l.left_out.is_empty());
-            let scored = whole.map(|l| app.score(&l.placements)).collect();
-            match (task.choose(scored), task.aim) {
-                (Err(_), Aim::FixNear(note)) => app.rearrange(task.room, task.also, Aim::Fix(note)),
-                (found, _) => app.settle_room(found),
-            }
+        let Some((task, found)) = found.flatten() else { return stop(app) };
+        let whole = found.iter().filter(|l| l.left_out.is_empty());
+        let scored = whole.map(|l| app.score(&l.placements)).collect();
+        let choice = task.choose(scored);
+        let early = app.pool.with_value(|p| js_sys::Date::now() - p.started < LONGEST_MS);
+        if choice.is_err() && matches!(task.aim, Aim::Another) && early {
+            app.pool.update_value(|p| p.room = Some(task));
+            return follow(app, run);
+        }
+        stop(app);
+        match (choice, task.aim) {
+            (Err(_), Aim::FixNear(note)) => app.rearrange(task.room, task.also, Aim::Fix(note)),
+            (found, _) => app.settle_room(found),
         }
     };
     set_timeout(look, Duration::from_millis(REFRESH_MS));
