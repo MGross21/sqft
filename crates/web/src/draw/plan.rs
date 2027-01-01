@@ -362,6 +362,25 @@ pub fn plan(plan: &Plan) -> String {
     [floors(plan), fixtures(plan), walls(plan), openings(plan)].concat()
 }
 
+/// Where a `w` by `h` label fits between what stands in a room, close to its middle.
+pub fn free_spot(room: &Room, taken: &[Rect], (w, h): (f32, f32)) -> Option<Point> {
+    let (b, steps) = (room.bounds(), 24);
+    let free = |p: Point| {
+        let label = Rect::centered(p, w, h);
+        let ends =
+            [label.min, label.max, pt(label.min.x, label.max.y), pt(label.max.x, label.min.y)];
+        ends.iter().all(|&e| room.contains(e)) && taken.iter().all(|t| t.overlap(&label) == 0.0)
+    };
+    (1..steps)
+        .flat_map(|i| (1..steps).map(move |j| (i, j)))
+        .map(|(i, j)| {
+            let part = |n: i32| n as f32 / steps as f32;
+            b.min + pt(b.width() * part(i), b.height() * part(j))
+        })
+        .filter(|&p| free(p))
+        .min_by(|p, q| p.distance(b.center()).total_cmp(&q.distance(b.center())))
+}
+
 /// Somewhere inside the room with space around it, for a label.
 pub fn label_spot(plan: &Plan, room: &Room) -> Point {
     let b = room.bounds();

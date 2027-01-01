@@ -5,8 +5,8 @@ mod pen;
 mod plan;
 pub mod solid;
 
-pub use furniture::{TONES, default_tone, furniture, swatch};
-pub use plan::{DEFS, host, label_spot, opening, plan, polygon};
+pub use furniture::{TONES, Theme, default_tone, furniture, swatch};
+pub use plan::{DEFS, free_spot, host, label_spot, opening, plan, polygon};
 
 use sqft_engine::{Item, Kind, Layout, Plan, Rect};
 use std::fmt::Write as _;

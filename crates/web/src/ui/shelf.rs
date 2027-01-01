@@ -5,11 +5,13 @@ use super::{
 };
 use crate::{
     data::{self, Piece},
-    draw,
+    draw::{self, Theme},
     state::{Dialog, Step, app},
 };
 use leptos::{html, prelude::*};
 use sqft_engine::{Item, Kind, item::INCH};
+
+static THEMES: [Theme; 5] = Theme::ALL;
 
 #[component]
 pub(super) fn Shelf() -> impl IntoView {
@@ -42,7 +44,38 @@ pub(super) fn Shelf() -> impl IntoView {
             <ul class="pieces">
                 <For each=ids key=|id| *id children=|id| view! { <Row id/> }/>
             </ul>
+            <Show when=move || !empty()>
+                <Themes/>
+            </Show>
         </section>
+    }
+}
+
+#[component]
+fn Themes() -> impl IntoView {
+    let app = app();
+    let button = |theme: &'static Theme| {
+        let worn = move || {
+            app.pieces.with(|all| all.iter().all(|p| p.dressed().tone == theme.tone(p.item.kind)))
+        };
+        let dots = [Kind::Sofa, Kind::Bed, Kind::Rug, Kind::Desk]
+            .map(|k| view! { <i style:background=draw::swatch(k, theme.tone(k))></i> });
+        view! {
+            <button
+                class="theme"
+                aria-pressed=move || worn().to_string()
+                on:click=move |_| app.dress(theme)
+            >
+                <span aria-hidden="true">{dots}</span>
+                {theme.name}
+            </button>
+        }
+    };
+    view! {
+        <div class="themes" role="group" aria-label="Colours for everything">
+            <h3>"Colours"</h3>
+            <div>{THEMES.iter().map(button).collect_view()}</div>
+        </div>
     }
 }
 

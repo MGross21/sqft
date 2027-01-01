@@ -338,19 +338,108 @@ fn plant(m: &mut Mesh, r: f32, h: f32, t: usize) {
     }
 }
 
+/// A pattern is painted in layers, each a little above the last, along the rug's long side.
+struct Weave<'a> {
+    mesh: &'a mut Mesh,
+    across: bool,
+}
+
+impl Weave<'_> {
+    fn shape<const N: usize>(&mut self, color: Color, layer: u8, points: [(f32, f32); N]) {
+        let turned = points.map(|(x, y)| if self.across { [x, y] } else { [-y, x] });
+        self.mesh.paint(color, 1.2 + 0.15 * f32::from(layer), &turned);
+    }
+
+    fn rect(&mut self, color: Color, layer: u8, (x, y): (f32, f32), (l, s): (f32, f32)) {
+        let (l, s) = (l / 2.0, s / 2.0);
+        self.shape(color, layer, [(x - l, y - s), (x + l, y - s), (x + l, y + s), (x - l, y + s)]);
+    }
+
+    fn diamond(&mut self, color: Color, layer: u8, (x, y): (f32, f32), (a, b): (f32, f32)) {
+        self.shape(color, layer, [(x - a, y), (x, y - b), (x + a, y), (x, y + b)]);
+    }
+}
+
+/// The same three patterns as seen from above in the plan.
 fn rug(m: &mut Mesh, w: f32, d: f32, t: usize) {
-    let Fabric { main, accent, second } = fabric(&RUGS, t);
-    let mut layer = |color, z: f32, (w, d): (f32, f32), h: f32| {
-        m.block(color, [0.0, 0.0, z], [w, h, d], 0.0);
-    };
-    layer(main, 0.0, (w, d), 1.2);
-    layer(accent, 0.0, (w - 16.0, d - 16.0), 1.35);
-    layer(main, 0.0, (w - 24.0, d - 24.0), 1.5);
-    let bands = ((d - 40.0) / 24.0).max(1.0) as i32;
-    for i in 0..=bands {
-        let z = (d - 48.0) * (i as f32 / bands as f32 - 0.5);
-        let color = if i % 2 == 0 { accent } else { second };
-        layer(color, z, (w - 44.0, 4.0), 1.65);
+    let c = fabric(&RUGS, t);
+    m.block(c.main, [0.0, 0.0, 0.0], [w, 1.2, d], 0.0);
+    let across = w >= d;
+    let (l, s) = if across { (w - 10.0, d) } else { (d - 10.0, w) };
+    let weave = Weave { mesh: m, across };
+    match t % 3 {
+        0 => persian(weave, l, s, &c),
+        1 => berber(weave, l, s, &c),
+        _ => striped(weave, l, s, &c),
+    }
+}
+
+fn persian(mut p: Weave<'_>, l: f32, s: f32, c: &Fabric) {
+    let light = c.accent;
+    for (layer, color, inset) in
+        [(1, light, 10.0), (2, c.second, 14.0), (3, light, 32.0), (4, c.main, 35.0)]
+    {
+        p.rect(color, layer, (0.0, 0.0), (l - inset, s - inset));
+    }
+    for (len, off, flip) in
+        [(l - 23.0, (s - 23.0) / 2.0, false), (s - 23.0, (l - 23.0) / 2.0, true)]
+    {
+        let n = (len / 11.0).round().max(1.0) as u32;
+        for i in 0..=n {
+            let at = -len / 2.0 + len * i as f32 / n as f32;
+            for side in [-off, off] {
+                let spot = if flip { (side, at) } else { (at, side) };
+                p.diamond(light, 3, spot, (3.0, 3.0));
+            }
+        }
+    }
+    let b = (s * 0.3).min(38.0);
+    let a = (b * 1.35).min(l * 0.3);
+    let rings = [(1.0, light), (0.86, c.second), (0.6, light), (0.46, c.main), (0.2, light)];
+    for (layer, (k, color)) in (5..).zip(rings) {
+        p.diamond(color, layer, (0.0, 0.0), (a * k, b * k));
+    }
+    let (ix, iy) = (l / 2.0 - 17.5, s / 2.0 - 17.5);
+    let k = (iy * 0.52).min(24.0);
+    for (sx, sy) in [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
+        let (x, y) = (ix * sx, iy * sy);
+        for (layer, size, color) in [(5, k, light), (6, k * 0.8, c.second)] {
+            p.shape(color, layer, [(x, y), (x - sx * size * 1.3, y), (x, y - sy * size)]);
+        }
+    }
+}
+
+fn berber(mut p: Weave<'_>, l: f32, s: f32, c: &Fabric) {
+    for (layer, color, inset) in [(1, c.accent, 7.0), (2, c.main, 9.5)] {
+        p.rect(color, layer, (0.0, 0.0), (l - inset, s - inset));
+    }
+    let (nx, ny) = ((l / 32.0).round().max(2.0), (s / 32.0).round().max(2.0));
+    let (a, b) = ((l - 14.0) / nx, (s - 14.0) / ny);
+    for i in 0..nx as u32 {
+        for j in 0..ny as u32 {
+            let x = -(l - 14.0) / 2.0 + a * (i as f32 + 0.5);
+            let y = -(s - 14.0) / 2.0 + b * (j as f32 + 0.5);
+            for (layer, color, k) in [(3, c.accent, 0.5), (4, c.main, 0.42), (5, c.second, 0.14)] {
+                p.diamond(color, layer, (x, y), (a * k, b * k));
+            }
+        }
+    }
+}
+
+fn striped(mut p: Weave<'_>, l: f32, s: f32, c: &Fabric) {
+    let half = l / 2.0;
+    let bands: [(f32, Color, f32); 4] =
+        [(7.0, c.accent, 6.0), (2.0, c.second, 3.0), (2.0, c.accent, 9.0), (4.0, c.second, 12.0)];
+    let mut x = 6.0;
+    for (thick, color, gap) in bands.into_iter().cycle() {
+        if x >= half - 6.0 {
+            break;
+        }
+        for side in [-1.0, 1.0] {
+            let wide = thick.min(half - 3.0 - x);
+            p.rect(color, 1, (side * (x + thick / 2.0), 0.0), (wide, s - 1.2));
+        }
+        x += thick + gap;
     }
 }
 
