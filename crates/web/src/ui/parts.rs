@@ -21,6 +21,7 @@ pub(super) enum Icon {
     Save,
     Open,
     Link,
+    Columns,
     Print,
     Shuffle,
     Sparkle,
@@ -64,6 +65,7 @@ pub(super) fn icon(which: Icon) -> impl IntoView {
         Icon::Link => {
             "M8.5 11.5L11.5 8.5M9 6.5L11 4.5A3.2 3.2 0 0 1 15.5 9L13.5 11M11 13.5L9 15.5A3.2 3.2 0 0 1 4.5 11L6.5 9"
         }
+        Icon::Columns => "M3.5 4H8.5V16H3.5ZM11.5 4H16.5V16H11.5Z",
         Icon::Print => "M6 8V3.5H14V8M6 14H3.5V8H16.5V14H14M6 12H14V16.5H6Z",
         Icon::Shuffle => {
             "M3 6H6C9.5 6 10.5 14 14 14H17M3 14H6C7.4 14 8.4 12.7 9.2 11.2M10.8 8.8C11.6 7.3 12.6 6 14 6H17M14.8 3.8L17 6L14.8 8.2M14.8 11.8L17 14L14.8 16.2"

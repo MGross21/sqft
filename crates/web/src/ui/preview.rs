@@ -5,7 +5,7 @@ use crate::{
         Dressed,
         solid::{self, Heights, Mesh},
     },
-    state::app,
+    state::{Dialog, app},
 };
 use js_sys::{Array, Float32Array, Object, Promise, Reflect, Uint32Array};
 use leptos::{html, prelude::*, task::spawn_local};
@@ -304,6 +304,12 @@ pub(super) fn ViewBar(view: View, #[prop(into)] solid: Signal<bool>) -> impl Int
                 <Show when=move || adjusting.get()>
                     <Adjust view/>
                 </Show>
+            </Show>
+            <Show when=move || { !solid.get() && app.layouts.with(|l| l.len() > 1) }>
+                <button class="quiet contrast" on:click=move |_| app.dialog.set(Some(Dialog::Compare))>
+                    {icon(Icon::Columns)}
+                    "Compare"
+                </button>
             </Show>
             <div class="steps">
                 <button
