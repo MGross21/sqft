@@ -6,7 +6,7 @@ use super::{
 use crate::{
     data::{self, Piece},
     draw,
-    state::{Dialog, app},
+    state::{Dialog, Step, app},
 };
 use leptos::{html, prelude::*};
 use sqft_engine::{Item, Kind, item::INCH};
@@ -272,6 +272,7 @@ fn KeepIn(id: u32) -> impl IntoView {
         let spot = room.and_then(|i| {
             app.plan.with_untracked(|p| p.rooms.get(i).map(|r| draw::label_spot(p, r)))
         });
+        app.remember(Step::Alone);
         app.keep.update(|k| {
             match spot {
                 Some(p) => k.insert(id, p),

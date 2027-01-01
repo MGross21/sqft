@@ -48,5 +48,30 @@ pub struct Score {
     /// Square centimetres of floor a person can comfortably move over, not cut off or too tight.
     pub open_area: f32,
     /// Plain-language problems, worst first.
-    pub notes: Vec<String>,
+    pub notes: Vec<Note>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "Written")]
+pub struct Note {
+    pub text: String,
+    /// The `Item::id` it is about, if it is about one.
+    pub item: Option<u32>,
+}
+
+/// Notes used to be saved as plain text.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Written {
+    Plain(String),
+    Full { text: String, item: Option<u32> },
+}
+
+impl From<Written> for Note {
+    fn from(written: Written) -> Self {
+        match written {
+            Written::Plain(text) => Self { text, item: None },
+            Written::Full { text, item } => Self { text, item },
+        }
+    }
 }
