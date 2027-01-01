@@ -2,6 +2,7 @@
 // and keeps what was used before available without a connection.
 const WORKERS = ["worker.js", "solver.js", "solver_bg.wasm"];
 const HASHED = /-[0-9a-f]{16}(_bg)?\.\w+$/;
+const IN_PAGE = /[\w-]+-[0-9a-f]{16}(_bg)?\.\w+/g;
 const PATIENCE_MS = 4000;
 
 const open = () => caches.open("app");
@@ -15,7 +16,13 @@ async function keepPage(cache, page) {
   await cache.put("./", page);
   if (old === now) return;
   const stale = (await cache.keys()).filter(({ url }) => HASHED.test(url) && !now.includes(url.split("/").pop()));
-  await Promise.all([fetchWorkers(), ...stale.map((request) => cache.delete(request))]);
+  const files = new Set(now.match(IN_PAGE));
+  await Promise.all([fetchWorkers(), cache.addAll([...files]), ...stale.map((request) => cache.delete(request))]);
+}
+
+async function keepOpenPage() {
+  const page = await fetch("./", { cache: "no-cache" });
+  if (page.ok) await keepPage(await open(), page);
 }
 
 async function answer(e) {
@@ -55,6 +62,7 @@ addEventListener("install", (e) => {
   e.waitUntil(fetchWorkers().catch(() => {}));
 });
 addEventListener("activate", (e) => e.waitUntil(clients.claim()));
+addEventListener("message", (e) => e.waitUntil(keepOpenPage().catch(() => {})));
 addEventListener("fetch", (e) => {
   if (new URL(e.request.url).origin === location.origin) e.respondWith(isolated(answer(e)));
 });
