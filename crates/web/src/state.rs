@@ -2,7 +2,7 @@ use crate::{
     data::{self, Home, Piece},
     draw::Dressed,
     edit::Tool,
-    engine::{Judge, Problem},
+    engine::{Gap, Judge, Problem},
     protocol::Found,
     samples::Sample,
     units::Units,
@@ -460,16 +460,24 @@ impl App {
         Problem { plan, items, pinned }
     }
 
+    fn judged<T: Default>(self, ask: impl FnOnce(&Judge) -> T) -> T {
+        let answer = self.judge.try_update_value(|slot| {
+            ask(slot.get_or_insert_with(|| {
+                let p = self.problem();
+                Judge::new(&p.plan, &p.items)
+            }))
+        });
+        answer.unwrap_or_default()
+    }
+
     pub fn score(self, placements: &[Placement]) -> Layout {
-        self.judge
-            .try_update_value(|slot| {
-                slot.get_or_insert_with(|| {
-                    let p = self.problem();
-                    Judge::new(&p.plan, &p.items)
-                })
-                .evaluate(placements)
-            })
-            .unwrap_or_default()
+        self.judged(|j| j.evaluate(placements))
+    }
+
+    pub fn gaps(self, id: u32) -> Vec<Gap> {
+        self.live.with(|l| {
+            l.as_ref().map_or_default(|l| untrack(|| self.judged(|j| j.gaps(&l.placements, id))))
+        })
     }
 
     /// Brings the shown layout in line with the current plan and furniture.
