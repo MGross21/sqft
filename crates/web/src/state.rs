@@ -43,6 +43,8 @@ pub struct App {
     pub live: RwSignal<Option<Layout>>,
     pub busy: RwSignal<bool>,
     pub editing: RwSignal<bool>,
+    /// Showing the 3D preview, which cannot change anything.
+    pub solid: RwSignal<bool>,
     pub tool: RwSignal<Tool>,
     pub undo: RwSignal<Vec<Plan>>,
     pub selected: RwSignal<Option<u32>>,
@@ -93,6 +95,7 @@ impl App {
             live: RwSignal::new(None),
             busy: RwSignal::new(false),
             editing: RwSignal::new(false),
+            solid: RwSignal::new(false),
             tool: RwSignal::new(Tool::Select),
             undo: RwSignal::default(),
             selected: RwSignal::new(None),
@@ -215,7 +218,13 @@ impl App {
         self.halt();
         self.selected.set(None);
         self.tool.set(tool);
+        self.solid.set(false);
         self.editing.set(true);
+    }
+
+    pub fn show_solid(self, on: bool) {
+        self.selected.set(None);
+        self.solid.set(on);
     }
 
     pub fn finish_editing(self) {
@@ -238,6 +247,7 @@ impl App {
         self.undo.set(Vec::new());
         self.selected.set(None);
         self.editing.set(false);
+        self.solid.set(false);
         self.open.set(Some(home.id));
         window().scroll_to_with_x_and_y(0.0, 0.0);
     }

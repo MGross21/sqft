@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 
 pub const TONES: u8 = 6;
 
-const FABRICS: [(u32, u32, u32); 6] = [
+pub(super) const FABRICS: [(u32, u32, u32); 6] = [
     (0x9FB3A4, 0xE3C27A, 0xF0E8DA),
     (0x8AA2B9, 0xD99A7C, 0xEFE7DA),
     (0xDDD1BC, 0x8FA79A, 0xC9826B),
@@ -12,7 +12,7 @@ const FABRICS: [(u32, u32, u32); 6] = [
     (0x79848C, 0xD9B45F, 0xE6E0D6),
     (0xD7B466, 0xF2EBDD, 0x7E9A92),
 ];
-const BEDDING: [(u32, u32, u32); 6] = [
+pub(super) const BEDDING: [(u32, u32, u32); 6] = [
     (0xAFC1CF, 0xD9A58C, 0xEDE6DA),
     (0xB5C6B3, 0xE2C48A, 0xF1EBDF),
     (0xE0BFB2, 0x9FB1A5, 0xF3ECE2),
@@ -20,8 +20,10 @@ const BEDDING: [(u32, u32, u32); 6] = [
     (0x7D8E9C, 0xD9B98A, 0xDDE3E6),
     (0xEFEAE0, 0xA9BBAF, 0xDCC3A6),
 ];
-const WOODS: [u32; 6] = [0xDDBC8C, 0xA97F5A, 0xEBD9B9, 0xF1EEE6, 0x6B564A, 0x93A898];
-const RUGS: [(u32, u32, u32); 6] = [
+pub(super) const WOODS: [u32; 6] = [0xDDBC8C, 0xA97F5A, 0xEBD9B9, 0xF1EEE6, 0x6B564A, 0x93A898];
+/// Index into `WOODS` for each bedding.
+pub(super) const BED_FRAMES: [usize; 6] = [1, 0, 0, 1, 4, 2];
+pub(super) const RUGS: [(u32, u32, u32); 6] = [
     (0xC7826A, 0xF1E4CF, 0x5F7C8A),
     (0x5E7B95, 0xEBE3D3, 0xD5A070),
     (0xE4D5B7, 0xA88C62, 0xC9B38B),
@@ -29,13 +31,13 @@ const RUGS: [(u32, u32, u32); 6] = [
     (0xD9AFA6, 0xF6EDE3, 0x9A6A66),
     (0x79808A, 0xE9E4DA, 0xC98F73),
 ];
-const POTS: [u32; 6] = [0xCE8B69, 0xEFEAE0, 0x7E95A3, 0xD9B56E, 0x6C7479, 0xB7C2B4];
-const LEAVES: [u32; 6] = [0x6F9A6B, 0x5F8F72, 0x86A66A, 0x6F9A6B, 0x79A07F, 0x5C8A62];
-const SHADES: [u32; 6] = [0xF7EBCF, 0xE9D3B0, 0xF3F0E9, 0xDDB9A4, 0xBFCFC4, 0xD8C07F];
+pub(super) const POTS: [u32; 6] = [0xCE8B69, 0xEFEAE0, 0x7E95A3, 0xD9B56E, 0x6C7479, 0xB7C2B4];
+pub(super) const LEAVES: [u32; 6] = [0x6F9A6B, 0x5F8F72, 0x86A66A, 0x6F9A6B, 0x79A07F, 0x5C8A62];
+pub(super) const SHADES: [u32; 6] = [0xF7EBCF, 0xE9D3B0, 0xF3F0E9, 0xDDB9A4, 0xBFCFC4, 0xD8C07F];
 
-const LINEN: Color = Color(0xFBF8F1);
-const STEEL: Color = Color(0xB9C1C5);
-const INK: Color = Color(0x333C42);
+pub(super) const LINEN: Color = Color(0xFBF8F1);
+pub(super) const STEEL: Color = Color(0xB9C1C5);
+pub(super) const INK: Color = Color(0x333C42);
 
 const fn family(kind: Kind) -> &'static [u8] {
     match kind {
@@ -73,13 +75,13 @@ pub fn swatch(kind: Kind, tone: u8) -> String {
     .hex()
 }
 
-struct Fabric {
-    main: Color,
-    accent: Color,
-    second: Color,
+pub(super) struct Fabric {
+    pub main: Color,
+    pub accent: Color,
+    pub second: Color,
 }
 
-const fn fabric(set: &[(u32, u32, u32); 6], tone: usize) -> Fabric {
+pub(super) const fn fabric(set: &[(u32, u32, u32); 6], tone: usize) -> Fabric {
     let (main, accent, second) = set[tone];
     Fabric { main: Color(main), accent: Color(accent), second: Color(second) }
 }
@@ -94,7 +96,7 @@ pub fn furniture(item: &Item, tone: u8) -> String {
         Pen(r#"<g stroke-width="0.9" stroke-linejoin="round" stroke-linecap="round">"#.into());
     shadow(&mut p, item);
     match item.kind {
-        Kind::Bed => bed(&mut p, w, d, &fabric(&BEDDING, t), Color(WOODS[[1, 0, 0, 1, 4, 2][t]])),
+        Kind::Bed => bed(&mut p, w, d, &fabric(&BEDDING, t), Color(WOODS[BED_FRAMES[t]])),
         Kind::Nightstand => {
             cabinet(&mut p, w, d, wood, 1);
             let r = (w.min(d) * 0.27).min(13.0);
@@ -214,7 +216,7 @@ fn shadow(p: &mut Pen, item: &Item) {
     }
 }
 
-fn is_round(item: &Item) -> bool {
+pub(super) fn is_round(item: &Item) -> bool {
     match item.kind {
         Kind::Plant | Kind::Lamp | Kind::OfficeChair => true,
         Kind::SideTable | Kind::DiningTable => (item.width - item.depth).abs() < 8.0,

@@ -3,6 +3,7 @@
 mod add;
 mod parts;
 mod plan_tools;
+mod preview;
 mod results;
 mod shelf;
 mod stage;
@@ -47,7 +48,7 @@ fn on_key(app: App, e: &KeyboardEvent) {
         return;
     }
     let editing = app.editing.get_untracked();
-    let selected = app.selected.get_untracked();
+    let selected = app.selected.get_untracked().filter(|_| !app.solid.get_untracked());
     let step = if e.shift_key() { 10.0 } else { 2.54 };
     let nudge = match e.key().as_str() {
         "ArrowLeft" => (-step, 0.0),
@@ -141,6 +142,8 @@ fn Workspace() -> impl IntoView {
     let empty = move || app.pieces.with(Vec::is_empty);
     let bare = move || app.plan.with(|p| p.rooms.is_empty());
     let arranged = Memo::new(move |_| app.layouts.with(|l| !l.is_empty()));
+    let solid = Memo::new(move |_| app.solid.get() && arranged.get() && !app.editing.get());
+    let view = preview::View::new();
     let waiting = move || {
         app.live.with(|l| {
             l.as_ref().is_some_and(|l| {
@@ -160,7 +163,15 @@ fn Workspace() -> impl IntoView {
                 <Show when=move || app.editing.get()>
                     <plan_tools::Toolbar/>
                 </Show>
-                <stage::Stage/>
+                <Show when=move || arranged.get() && !app.editing.get()>
+                    <preview::ViewBar view solid/>
+                </Show>
+                <div class="viewport" class:solid=solid>
+                    <stage::Stage/>
+                    <Show when=move || solid.get()>
+                        <preview::Preview view/>
+                    </Show>
+                </div>
                 <Show when=move || arranged.get() && !app.editing.get()>
                     <results::Strip/>
                 </Show>
