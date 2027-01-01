@@ -129,7 +129,7 @@ const fn movable(kind: Kind) -> bool {
 
 const fn grouping_weight(kind: Kind) -> f32 {
     match kind {
-        Kind::TvStand => 8.0,
+        Kind::TvStand => 16.0,
         Kind::OfficeChair => 5.0,
         Kind::Nightstand | Kind::CoffeeTable | Kind::DiningChair | Kind::Rug | Kind::Armchair => {
             4.0
@@ -764,7 +764,7 @@ impl Judge {
                 };
                 note(piece.outlook.greeting, text);
             }
-            if item.kind == Kind::TvStand && piece.grouping > 3.5 {
+            if item.kind == Kind::TvStand && piece.grouping > 7.0 {
                 note(piece.grouping, "The TV is hard to see from the seating".into());
             }
         }

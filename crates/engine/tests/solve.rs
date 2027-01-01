@@ -284,3 +284,17 @@ fn an_armchair_gains_nothing_by_leaving_the_tv() {
     assert!(exiled >= grouping(800.0, 300.0, 0));
     assert!(exiled > grouping(800.0, 300.0, 2) + 3.0);
 }
+
+#[test]
+fn a_tv_nobody_can_see_costs_more_than_any_preference() {
+    let problem = home("one-bed");
+    let judge = Judge::new(&problem.plan, &problem.items);
+    let id = |kind: Kind| problem.items.iter().find(|i| i.kind == kind).unwrap().id;
+    let tv = Placement { item: id(Kind::TvStand), center: pt(800.0, 30.0), turn: 0, tilted: false };
+    let grouping = |turn: u8| {
+        let sofa =
+            Placement { item: id(Kind::Sofa), center: pt(800.0, 300.0), turn, tilted: false };
+        judge.terms(&[tv, sofa]).iter().find(|t| t.0 == "Grouping").unwrap().1
+    };
+    assert!(grouping(0) - grouping(2) > 10.0);
+}
