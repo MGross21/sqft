@@ -4,7 +4,7 @@ use super::{
 };
 use crate::{
     data::{Home, Piece, starter},
-    draw, image,
+    draw, export, image,
     protocol::Look,
     samples::{SAMPLES, furnished},
     state::{App, Seeing, app},
@@ -162,6 +162,30 @@ pub(super) fn Start() -> impl IntoView {
                         <b>"Draw your own"</b>
                         <span>"From an empty page"</span>
                     </button>
+                </div>
+            </section>
+            <section class="backup">
+                <p>"Your places are kept in this browser only. Take them to another one with a backup."</p>
+                <div class="row">
+                    <Show when=move || app.homes.with(|h| !h.is_empty())>
+                        <button class="quiet" on:click=move |_| export::backup(app)>
+                            {icon(Icon::Save)}
+                            "Save a backup"
+                        </button>
+                    </Show>
+                    <label class="quiet file">
+                        {icon(Icon::Open)}
+                        "Open a backup"
+                        <input
+                            type="file"
+                            accept=".json,application/json"
+                            on:change=move |e| {
+                                if let Some(file) = chosen_file(&e) {
+                                    export::restore(app, file);
+                                }
+                            }
+                        />
+                    </label>
                 </div>
             </section>
         </main>

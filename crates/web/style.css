@@ -181,6 +181,9 @@ button:disabled { cursor: default; }
 .saved { position: relative; }
 .forget { position: absolute; right: -4px; bottom: 2px; }
 
+.backup { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 32px; padding-top: 24px; border-top: 1px solid var(--rule); color: var(--soft); }
+.backup .quiet { color: var(--ink); }
+
 /* Tape used as a measure */
 .tape-bar { height: 12px; background: color-mix(in srgb, var(--ink) 9%, transparent); overflow: hidden; border-radius: 1px; }
 .tape-bar i {

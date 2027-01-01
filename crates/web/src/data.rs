@@ -66,7 +66,7 @@ pub struct Home {
 }
 
 impl Home {
-    fn same_as(&self, other: &Self) -> bool {
+    pub fn same_as(&self, other: &Self) -> bool {
         Self { changed: 0.0, ..self.clone() } == Self { changed: 0.0, ..other.clone() }
     }
 }

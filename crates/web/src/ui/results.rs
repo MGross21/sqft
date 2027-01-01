@@ -157,6 +157,10 @@ pub(super) fn Report() -> impl IntoView {
                     })
             }}
             <div class="row">
+                <button class="quiet" on:click=move |_| export::copy_link(app)>
+                    {icon(Icon::Link)}
+                    "Copy link"
+                </button>
                 <button class="quiet" on:click=move |_| export::png(app)>
                     {icon(Icon::Save)}
                     "Save picture"

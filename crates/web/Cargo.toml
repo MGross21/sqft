@@ -18,9 +18,11 @@ name = "solver"
 name = "vision"
 
 [dependencies]
+base64 = "0.22"
 image.workspace = true
 js-sys = "0.3"
 leptos = { version = "0.8", features = ["csr"] }
+miniz_oxide = { version = "0.9", features = ["with-alloc"] }
 rayon = "1"
 serde.workspace = true
 serde_json.workspace = true
@@ -31,11 +33,11 @@ wasm-bindgen-futures = "0.4"
 [dependencies.web-sys]
 version = "0.3"
 features = [
-  "Blob", "BlobPropertyBag", "Cache", "CacheStorage", "CanvasRenderingContext2d", "ClipboardEvent",
+  "Blob", "BlobPropertyBag", "Cache", "CacheStorage", "CanvasRenderingContext2d", "Clipboard", "ClipboardEvent",
   "CssStyleDeclaration", "DataTransfer", "DedicatedWorkerGlobalScope", "Document", "DomRect", "DragEvent", "Element",
-  "Event", "File", "FileList", "Headers", "HtmlAnchorElement", "HtmlCanvasElement", "HtmlDialogElement",
+  "Event", "File", "FileList", "Headers", "History", "HtmlAnchorElement", "HtmlCanvasElement", "HtmlDialogElement",
   "HtmlElement", "HtmlImageElement", "HtmlInputElement", "HtmlSelectElement", "ImageBitmap", "ImageData",
-  "KeyboardEvent", "MediaQueryList", "MessageEvent", "Navigator", "Performance", "PointerEvent", "ReadableStream",
+  "KeyboardEvent", "Location", "MediaQueryList", "MessageEvent", "Navigator", "Performance", "PointerEvent", "ReadableStream",
   "ReadableStreamDefaultReader", "ResizeObserver", "Response", "ScrollIntoViewOptions", "ScrollLogicalPosition", "Storage", "StorageEvent", "Url", "WheelEvent", "Window",
   "Worker", "WorkerGlobalScope", "WorkerNavigator", "WorkerOptions",
 ]

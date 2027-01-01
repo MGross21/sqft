@@ -1731,9 +1731,11 @@ dependencies = [
 name = "sqft-web"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "image",
  "js-sys",
  "leptos",
+ "miniz_oxide 0.9.1",
  "rayon",
  "serde",
  "serde_json",
