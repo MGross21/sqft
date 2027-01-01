@@ -9,7 +9,10 @@
       // Threads need a page served through sw.js, so the first visit reloads once.
       if (!crossOriginIsolated && navigator.serviceWorker) {
         navigator.serviceWorker.addEventListener("controllerchange", () => {
-          if (sessionStorage.reloaded || navigator.userActivation?.hasBeenActive) return;
+          if (sessionStorage.reloaded || navigator.userActivation?.hasBeenActive) {
+            navigator.serviceWorker.controller?.postMessage("keep");
+            return;
+          }
           sessionStorage.reloaded = 1;
           location.reload();
         });
