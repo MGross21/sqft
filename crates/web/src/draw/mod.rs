@@ -41,7 +41,7 @@ pub fn arrangement(items: &[Dressed], layout: &Layout) -> String {
             r#"<g transform="translate({:.1} {:.1}) rotate({})">{}</g>"#,
             p.center.x,
             p.center.y,
-            u32::from(p.turn) * 90,
+            p.degrees(),
             furniture(&d.item, d.tone)
         );
     }

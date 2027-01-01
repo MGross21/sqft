@@ -3,7 +3,7 @@ default:
 
 # Open the app on this computer
 dev: models
-    cd crates/web && trunk serve --release --open
+    cd crates/web && trunk serve --cargo-profile local --open
 
 # Build the site into crates/web/dist
 build: models

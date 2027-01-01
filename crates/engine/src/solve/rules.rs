@@ -135,6 +135,7 @@ pub(super) fn companions(a: Kind, b: Kind) -> bool {
 pub(super) struct Slot {
     pub offset: Point,
     pub turn: u8,
+    pub tilted: bool,
     pub extra: f32,
 }
 
@@ -147,7 +148,9 @@ pub(super) const fn anchors(kind: Kind) -> &'static [Kind] {
         Kind::OfficeChair => &[Kind::Desk],
         Kind::DiningChair => &[Kind::DiningTable],
         Kind::Bench => &[Kind::Bed, Kind::DiningTable],
-        Kind::Rug => &[Kind::Sofa, Kind::Sectional, Kind::Bed, Kind::DiningTable],
+        Kind::Rug => {
+            &[Kind::CoffeeTable, Kind::Sofa, Kind::Sectional, Kind::Bed, Kind::DiningTable]
+        }
         _ => &[],
     }
 }
@@ -157,8 +160,8 @@ pub(super) fn slots(anchor: &Item, item: &Item, out: &mut Vec<Slot>) {
     out.clear();
     let (aw, ad) = (anchor.width / 2.0, anchor.depth / 2.0);
     let (w, d) = (item.width / 2.0, item.depth / 2.0);
-    let mut slot = |x: f32, y: f32, turn: u8, extra: f32| {
-        out.push(Slot { offset: pt(x, y), turn, extra });
+    let mut add = |x: f32, y: f32, turn: u8, tilted: bool, extra: f32| {
+        out.push(Slot { offset: pt(x, y), turn, tilted, extra });
     };
     let l_shaped = anchor.kind == Kind::Sectional && anchor.depth > SEAT_DEPTH + 10.0;
     let (seat_front, open_x) = if l_shaped {
@@ -166,6 +169,12 @@ pub(super) fn slots(anchor: &Item, item: &Item, out: &mut Vec<Slot>) {
     } else {
         (ad, 0.0)
     };
+    if item.kind == Kind::Armchair {
+        let (x, y) = (aw + item.tilted_reach() - 10.0, seat_front + COFFEE_GAP + 20.0);
+        add(-x, y, 3, true, 0.05);
+        add(x, y, 0, true, 0.05);
+    }
+    let mut slot = |x: f32, y: f32, turn: u8, extra: f32| add(x, y, turn, false, extra);
     match (item.kind, anchor.kind) {
         (Kind::Nightstand, _) => {
             slot(-aw - w - 3.0, d - ad, 0, 0.0);
@@ -212,6 +221,7 @@ pub(super) fn slots(anchor: &Item, item: &Item, out: &mut Vec<Slot>) {
             slot(0.0, ad * 0.35, 0, 0.5);
             slot(0.0, ad * 0.35, 1, 0.6);
         }
+        (Kind::Rug, Kind::CoffeeTable) => slot(0.0, 0.0, 0, 0.0),
         (Kind::Rug, Kind::DiningTable) => slot(0.0, 0.0, 0, 0.4),
         (Kind::Rug, _) => slot(open_x, seat_front + (d - 25.0).max(COFFEE_GAP + 31.0), 0, 0.0),
         _ => {}

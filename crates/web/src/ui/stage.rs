@@ -127,7 +127,9 @@ impl Stage {
         self.app.items.with_untracked(|items| {
             let hits = live.placements.iter().filter_map(|at| {
                 let item = items.iter().find(|i| i.id == at.item)?;
-                let on = item.footprint(at.center, at.turn).any(|r| r.grown(slack).contains(p));
+                let on = item
+                    .footprint(at.center, at.turn, at.tilted)
+                    .any(|r| r.grown(slack).contains(p));
                 on.then_some((draw::stacking(item.kind), item))
             });
             hits.max_by(|a, b| {
@@ -276,7 +278,7 @@ impl Stage {
         let app = self.app;
         let Some(at) = untrack(|| app.placement(id)) else { return center };
         let Some(b) = app.items.with_untracked(|items| {
-            items.iter().find(|i| i.id == id).map(|i| i.bounds(center, at.turn))
+            items.iter().find(|i| i.id == id).map(|i| i.bounds(center, at.turn, at.tilted))
         }) else {
             return center;
         };
@@ -533,7 +535,7 @@ fn Piece(stage: Stage, dressed: Dressed) -> impl IntoView {
     let resting = StoredValue::new(String::new());
     let transform = move || {
         let Some(p) = at.get() else { return resting.get_value() };
-        let goal = f32::from(p.turn) * 90.0;
+        let goal = p.degrees() as f32;
         let now = angle.get_value().unwrap_or(goal);
         let next = now + (goal - now + 180.0).rem_euclid(360.0) - 180.0;
         angle.set_value(Some(next));
@@ -609,7 +611,7 @@ fn PieceMenu(stage: Stage) -> impl IntoView {
         let id = app.selected.get()?;
         let at = app.placement(id)?;
         let item = app.items.with(|all| all.iter().find(|i| i.id == id).cloned())?;
-        let b = item.bounds(at.center, at.turn);
+        let b = item.bounds(at.center, at.turn, at.tilted);
         let (w, _) = stage.size.get();
         let above = stage.to_screen(pt(at.center.x, b.min.y));
         let below = stage.to_screen(pt(at.center.x, b.max.y));

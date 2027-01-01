@@ -36,7 +36,7 @@ impl Solver {
         let mut fixed: Bodies = vec![None; problem.items.len()];
         for p in &problem.pinned {
             if let Some(i) = problem.items.iter().position(|i| i.id == p.item) {
-                fixed[i] = Some(judge.body(i, p.center, p.turn));
+                fixed[i] = Some(judge.body(i, p.center, p.turn, p.tilted));
             }
         }
         let cost = judge.cost(&fixed);
@@ -164,16 +164,21 @@ impl Solver {
             if rules::wall_pull(self.judge.items[i].kind) > 0.0 && self.rng.bool() {
                 center = self.pushed_back(i, center, old.turn, 25.0);
             }
-            self.carry(i, old, center, old.turn)
+            self.carry(i, old, center, old.turn, old.tilted)
         } else if roll < 0.48 {
-            let turn = (old.turn + self.rng.u8(1..4)) % 4;
-            self.carry(i, old, old.center, turn)
+            let (turn, tilted) = if self.judge.items[i].kind.tilts() {
+                let eighths = old.turn * 2 + u8::from(old.tilted) + self.rng.u8(1..8);
+                (eighths / 2 % 4, eighths % 2 == 1)
+            } else {
+                ((old.turn + self.rng.u8(1..4)) % 4, false)
+            };
+            self.carry(i, old, old.center, turn, tilted)
         } else if roll < 0.56 {
             self.swap(i, old)
         } else {
             let Some(new) = self.spot(i) else { return false };
             if self.rng.f32() < 0.85 {
-                self.carry(i, old, new.center, new.turn)
+                self.carry(i, old, new.center, new.turn, new.tilted)
             } else {
                 self.place(i, new)
             }
@@ -189,7 +194,7 @@ impl Solver {
             } else {
                 own.turn
             };
-            judge.body(k, target.center, turn)
+            judge.body(k, target.center, turn, own.tilted)
         };
         let (new_a, new_b) = (to(&self.judge, i, &b, &a), to(&self.judge, j, &a, &b));
         self.trial[i] = None;
@@ -199,8 +204,8 @@ impl Solver {
     }
 
     /// Moves a piece together with everything grouped around it.
-    fn carry(&mut self, i: usize, old: Body, center: Point, turn: u8) -> bool {
-        let new = self.judge.body(i, center, turn);
+    fn carry(&mut self, i: usize, old: Body, center: Point, turn: u8, tilted: bool) -> bool {
+        let new = self.judge.body(i, center, turn, tilted);
         if !new.legal {
             return false;
         }
@@ -225,7 +230,7 @@ impl Solver {
         }
         for (k, b) in group {
             let to = center + (b.center - old.center).turned(spin);
-            let body = self.judge.body(k, to, b.turn + spin);
+            let body = self.judge.body(k, to, b.turn + spin, b.tilted);
             if body.legal && !self.clashing(k, &body) {
                 self.trial[k] = Some(body);
             } else {
@@ -331,7 +336,7 @@ impl Solver {
         (0..self.slots.len()).find_map(|k| {
             let slot = &self.slots[(start + k) % self.slots.len()];
             let center = anchor.center + slot.offset.turned(anchor.turn);
-            let body = self.judge.body(i, center, anchor.turn + slot.turn);
+            let body = self.judge.body(i, center, anchor.turn + slot.turn, slot.tilted);
             (body.legal && !self.clashing(i, &body)).then_some(body)
         })
     }
@@ -345,7 +350,7 @@ impl Solver {
         let wall = room - item.depth / 2.0 - 1.0;
         let near = 200.0 + self.rng.f32() * 120.0;
         let gap = if wall < 380.0 && self.rng.f32() < 0.8 { wall } else { near.min(wall) };
-        Some(self.judge.body(i, edge + other.facing() * gap, other.turn + 2))
+        Some(self.judge.body(i, edge + other.facing() * gap, other.turn + 2, false))
     }
 
     fn anywhere(&mut self, i: usize) -> Option<Body> {
@@ -383,7 +388,7 @@ impl Solver {
             };
             center = center + pt(shift, 0.0).turned(turn);
         }
-        Some(self.judge.body(i, center, turn)).filter(|b| b.legal || is_flat(kind))
+        Some(self.judge.body(i, center, turn, false)).filter(|b| b.legal || is_flat(kind))
     }
 
     fn pushed_back(&self, i: usize, center: Point, turn: u8, within: f32) -> Point {
@@ -400,6 +405,18 @@ mod tests {
     fn home(name: &str) -> Problem {
         let path = format!("{}/tests/homes/{name}.json", env!("CARGO_MANIFEST_DIR"));
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn terms_add_up_to_the_cost() {
+        for name in ["studio", "one-bed", "two-bed"] {
+            let mut solver = Solver::new(&home(name), 7);
+            solver.run(3_000);
+            let terms = solver.judge.terms(&solver.judge.layout(&solver.now).placements);
+            let sum: f32 = terms.iter().map(|t| t.1).sum();
+            let cost = solver.judge.cost(&solver.now);
+            assert!((sum - cost).abs() < 1e-2, "{name}: {sum} vs {cost}");
+        }
     }
 
     #[test]

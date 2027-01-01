@@ -9,15 +9,16 @@ The cost follows the interior-design guidelines formalised by Merrell et al. and
 | Term | Rule |
 | --- | --- |
 | Clearance | 30 to 38 in to open drawers and use a desk, 24 in beside a bed, 30 to 36 in around a dining table, 36 in in front of kitchen counters |
-| Grouping | Coffee table 16 in from the sofa, nightstands at the headboard, chairs at their table, TV facing the seating from about 5.5 to 12 ft |
-| Position | Backs to the wall, no awkward slivers, beds and sofas centred, desks and plants near windows, tall pieces away from them |
+| Grouping | Coffee table 16 in from the sofa, nightstands at the headboard, chairs at their table, rug centred under the coffee table. The TV faces the seating from 1.1 to 2.4 times the stand's width with nothing in between, and armchairs turn towards it, at 45 degrees where that helps |
+| Position | Backs to a real wall rather than an open passage, no awkward slivers, beds and sofas centred, desks and plants near windows, tall pieces away from them |
 | Rooms | Beds in bedrooms, dining near the kitchen, nothing in bathrooms or closets |
+| Off limits | Nothing across an opening to a hall, no sofa or bed right beside a door, no bed within 1 m of the stove or counter. Each costs more than any preference but less than leaving a main piece out, so a home too small for it still gets furnished |
 | Flow | Every doorway and piece reachable through a 24 in gap, and preferably along a 32 in path |
 | Openness | As much connected, comfortably walkable floor as possible |
 | Balance | Visual weight spread across each room |
 | Outlook | A bed that sees the door without pointing at it, no window straight behind or in front of a TV or behind a desk chair, no tall piece or sofa back in front of the entrance |
 
-Outlook has small weights, so it only settles a choice between layouts that are otherwise alike. On the 96 apartments below, solved with two seeds each, beds in line with the door went from 18 to 0 and TVs with likely glare from 19 to 6, while average walkway, comfort, balance and openness scores each moved by less than 0.1 points out of 100.
+Outlook has small weights, so it only settles a choice between layouts that are otherwise alike. When it was added, on the 96 apartments below solved with two seeds each, beds in line with the door went from 18 to 0 and TVs with likely glare from 19 to 6, while average walkway, comfort, balance and openness scores each moved by less than 0.1 points out of 100.
 
 Since the furniture always covers the same floor, "more space" can only mean more usable space. Openness therefore measures the largest connected area a person can walk, not the total floor minus the furniture.
 
@@ -33,7 +34,7 @@ Each annealing cycle ends in one finished layout. The browser runs one solver pe
 
 ## Results
 
-On 96 real apartments from ResPlan (35 to 130 m² of living space, 16 to 27 pieces each), one core working for 1.5 seconds placed every piece in every home. The median score was 88 out of 100, and the 5th percentile was 80. Throughput was 49 to 121 thousand candidate layouts per second per core on a Core i7-9750H laptop (native build).
+On 96 real apartments from ResPlan (35 to 130 m² of living space, 16 to 27 pieces each), one core working for 1.5 seconds placed every piece in every home. The median score was 88 out of 100, and the 5th percentile was 80. Throughput was 49 to 121 thousand candidate layouts per second per core on a Core i7-9750H laptop (native build). These figures predate the off-limits rules, 45 degree armchairs and stricter living room grouping, which lower scores by a few points.
 
 `cargo run --release --example arrange -- crates/engine/tests/homes/one-bed.json out.svg` draws the result for a home.
 

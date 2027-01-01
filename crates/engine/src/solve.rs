@@ -53,7 +53,7 @@ pub fn pick_varied(problem: &Problem, mut layouts: Vec<Layout>, count: usize) ->
 }
 
 /// 0 for the same arrangement, 1 for nothing in common; swapping identical pieces changes nothing.
-fn difference(problem: &Problem, a: &Layout, b: &Layout) -> f32 {
+pub fn difference(problem: &Problem, a: &Layout, b: &Layout) -> f32 {
     let (mut moved, mut total) = (0.0, 0.0);
     let mut used = vec![false; b.placements.len()];
     for p in &a.placements {
@@ -75,7 +75,7 @@ fn difference(problem: &Problem, a: &Layout, b: &Layout) -> f32 {
                     })
             })
             .map(|(k, q)| {
-                let turned = if p.turn == q.turn { 0.0 } else { 0.5 };
+                let turned = if (p.turn, p.tilted) == (q.turn, q.tilted) { 0.0 } else { 0.5 };
                 (k, (p.center.distance(q.center) / 150.0 + turned).min(1.0))
             })
             .min_by(|x, y| x.1.total_cmp(&y.1));

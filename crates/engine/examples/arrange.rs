@@ -100,7 +100,7 @@ fn sheet(problem: &Problem, layouts: &[Layout]) -> String {
         for p in order {
             let Some(item) = find(p.item) else { continue };
             let fill = if item.kind == Kind::Rug { "#e6d3c0" } else { "#a9c3b1" };
-            for r in item.footprint(p.center, p.turn) {
+            for r in item.footprint(p.center, p.turn, p.tilted) {
                 let _ = write!(
                     svg,
                     "<rect x='{}' y='{}' width='{}' height='{}' fill='{fill}' stroke='#456'/>",

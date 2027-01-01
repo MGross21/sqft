@@ -18,6 +18,7 @@ pub struct Judge {
     /// `anchored[i][j]`: item `i` groups around item `j`.
     anchored: Vec<Vec<bool>>,
     companions: Vec<Vec<bool>>,
+    coffee_table: bool,
     bedrooms: usize,
     main_rooms: Vec<usize>,
     anchor_pieces: usize,
@@ -44,6 +45,7 @@ struct Zone {
 pub struct Body {
     pub center: Point,
     pub turn: u8,
+    pub tilted: bool,
     pub bounds: Rect,
     pub room: Option<usize>,
     pub legal: bool,
@@ -57,7 +59,8 @@ impl Body {
     }
 
     pub fn facing(&self) -> Point {
-        pt(0.0, 1.0).turned(self.turn)
+        let straight = pt(0.0, 1.0).turned(self.turn);
+        if self.tilted { (straight + straight.turned(1)).unit() } else { straight }
     }
 }
 
@@ -71,6 +74,7 @@ struct Piece {
     grouping: f32,
     room: f32,
     illegal: f32,
+    off_limits: f32,
     outlook: Outlook,
 }
 
@@ -82,6 +86,7 @@ impl Piece {
             + self.grouping
             + self.room
             + self.illegal
+            + self.off_limits
             + self.outlook.total()
     }
 }
@@ -95,7 +100,14 @@ struct Flow {
 }
 
 /// Further than any clearance zone extends from its piece.
-const REACH: f32 = 101.0;
+const REACH: f32 = SEATING_DEPTH + 1.0;
+/// Floor in front of a sofa that belongs to its own group.
+const SEATING_DEPTH: f32 = 150.0;
+const TV_VIEW: f32 = 4.0;
+/// Outweighs any preference, but is cheaper than leaving a piece out.
+const OFF_LIMITS: f32 = 10.0;
+/// Nothing up to this height hides a screen.
+const LOW: f32 = 50.0;
 const ILLEGAL: f32 = 25.0;
 const OPENNESS: f32 = 12.0;
 const BARE_ROOM: f32 = 5.0;
@@ -117,10 +129,11 @@ const fn movable(kind: Kind) -> bool {
 
 const fn grouping_weight(kind: Kind) -> f32 {
     match kind {
-        Kind::TvStand => 6.0,
+        Kind::TvStand => 8.0,
         Kind::OfficeChair => 5.0,
-        Kind::Nightstand | Kind::CoffeeTable | Kind::DiningChair => 4.0,
-        Kind::Armchair | Kind::Rug => 2.5,
+        Kind::Nightstand | Kind::CoffeeTable | Kind::DiningChair | Kind::Rug | Kind::Armchair => {
+            4.0
+        }
         _ => 1.5,
     }
 }
@@ -161,9 +174,11 @@ impl Judge {
         let table = |test: &dyn Fn(&Item, &Item) -> bool| -> Vec<Vec<bool>> {
             items.iter().map(|i| items.iter().map(|j| test(i, j)).collect()).collect()
         };
-        let anchored = table(&|i, j| {
-            let kinds = if i.kind == Kind::TvStand { tv_anchors } else { rules::anchors(i.kind) };
-            kinds.contains(&j.kind)
+        let coffee_table = has(&[Kind::CoffeeTable]);
+        let anchored = table(&|i, j| match (i.kind, j.kind) {
+            (Kind::TvStand, kind) => tv_anchors.contains(&kind),
+            (Kind::Rug, Kind::Sofa | Kind::Sectional) if coffee_table => false,
+            (_, kind) => rules::anchors(i.kind).contains(&kind),
         });
         let companions = table(&|i, j| rules::companions(i.kind, j.kind));
 
@@ -193,6 +208,7 @@ impl Judge {
             zones,
             anchored,
             companions,
+            coffee_table,
             narrow,
             wide,
             portals,
@@ -200,11 +216,11 @@ impl Judge {
         }
     }
 
-    pub fn body(&self, i: usize, center: Point, turn: u8) -> Body {
+    pub fn body(&self, i: usize, center: Point, turn: u8, tilted: bool) -> Body {
         let item = &self.items[i];
         let mut parts = [Rect::default(); 2];
         let mut count = 0;
-        for part in item.footprint(center, turn) {
+        for part in item.footprint(center, turn, tilted) {
             parts[count] = part;
             count += 1;
         }
@@ -215,7 +231,8 @@ impl Judge {
         Body {
             center,
             turn: turn % 4,
-            bounds: item.bounds(center, turn),
+            tilted,
+            bounds: item.bounds(center, turn, tilted),
             room,
             legal,
             parts,
@@ -268,6 +285,8 @@ impl Judge {
                                 .flatten()
                                 .any(|o| o.bounds.overlap(&near) > 0.0)
                             || self.items[i].kind == Kind::Bed && self.items[m].kind == Kind::Bed
+                            || self.items[i].kind == Kind::Armchair
+                                && self.items[m].kind == Kind::TvStand
                     })
                 });
             if touched {
@@ -328,10 +347,16 @@ impl Judge {
         }
 
         let blocked = |zone: &Zone| {
-            let at = Rect::around([
-                body.center + zone.at.min.turned(body.turn),
-                body.center + zone.at.max.turned(body.turn),
-            ]);
+            let at = if body.tilted {
+                let side = zone.at.height();
+                let ahead = item.tilted_reach() + side / 2.0;
+                Rect::centered(body.center + body.facing() * ahead, side, side)
+            } else {
+                Rect::around([
+                    body.center + zone.at.min.turned(body.turn),
+                    body.center + zone.at.max.turned(body.turn),
+                ])
+            };
             let taken: f32 = others()
                 .filter(|(j, _)| !self.companions[i][*j])
                 .filter(|(_, b)| b.bounds.overlap(&at) > 0.0)
@@ -350,18 +375,39 @@ impl Judge {
 
         if !is_flat(item.kind) {
             piece.crowding += 3.0 * self.field.before_counter(&body.bounds);
+            piece.off_limits += (4.0 * self.field.blocks_hall(&body.bounds)).min(1.0);
         }
+        if matches!(item.kind, Kind::Bed | Kind::Sofa | Kind::Sectional) {
+            piece.off_limits += (6.0 * self.field.beside_door(&body.bounds, body.room)).min(1.0);
+        }
+        if matches!(item.kind, Kind::Bed | Kind::Nightstand) {
+            piece.off_limits += (4.0 * self.field.by_stove(&body.bounds)).min(1.0);
+        }
+        piece.off_limits *= OFF_LIMITS;
         if item.kind == Kind::Rug {
             let straddling = others().filter(|(j, b)| {
                 let covered =
                     b.bounds.overlap(&body.bounds) / (b.bounds.width() * b.bounds.height());
                 let legs = matches!(
                     self.items[*j].kind,
-                    Kind::DiningTable | Kind::DiningChair | Kind::Desk | Kind::OfficeChair
+                    Kind::DiningTable
+                        | Kind::DiningChair
+                        | Kind::Desk
+                        | Kind::OfficeChair
+                        | Kind::TvStand
+                        | Kind::Bookshelf
+                        | Kind::Dresser
+                        | Kind::Wardrobe
                 );
-                legs && covered > 0.02 && covered < 0.95
+                let clipped = self.items[*j].kind == Kind::Bed && covered < 0.25;
+                let stray = self.coffee_table
+                    && matches!(
+                        self.items[*j].kind,
+                        Kind::DiningTable | Kind::DiningChair | Kind::Desk | Kind::OfficeChair
+                    );
+                (legs || clipped) && covered > 0.005 && (covered < 0.95 || stray)
             });
-            piece.crowding += straddling.count() as f32;
+            piece.crowding += 2.5 * straddling.count() as f32;
         }
 
         piece.position = self.position(item, body);
@@ -374,6 +420,14 @@ impl Judge {
         } * self.field.glazed(&body.bounds);
         if self.anchored[i].contains(&true) {
             piece.grouping = grouping_weight(item.kind) * self.grouping(i, body, bodies);
+        }
+        if item.kind == Kind::Armchair {
+            let tvs = others().filter(|(j, _)| self.items[*j].kind == Kind::TvStand);
+            let away = |(_, tv): (usize, &Body)| {
+                let towards = body.facing().dot((tv.center - body.center).unit());
+                if tv.room == body.room { (1.0 - towards).min(1.0) } else { 1.0 }
+            };
+            piece.grouping += TV_VIEW * tvs.map(away).reduce(f32::min).unwrap_or(0.0);
         }
         if let Some(r) = body.room {
             piece.outlook = Outlook::new(item, body.center, body.turn, &self.field.rooms[r]);
@@ -396,7 +450,9 @@ impl Judge {
             cost += pull * (gap / 200.0).min(1.0);
         } else if pull > 0.0 {
             let gap = [-w, 0.0, w].map(|x| (run(x, -d, 2) - 2.0).max(0.0));
-            cost += pull * (gap.iter().sum::<f32>() / 90.0).min(1.0);
+            let behind = [pt(-w, -d - 12.0), pt(w, -d)].map(|p| body.center + p.turned(body.turn));
+            let backless = self.field.open(&Rect::around(behind));
+            cost += pull * (gap.iter().sum::<f32>() / 90.0 + backless).min(1.0);
             if pull >= 1.2 {
                 let awkward = |g: f32| if g > 6.0 && g < 45.0 { 0.6 } else { 0.0 };
                 cost += awkward(left) + awkward(right);
@@ -451,7 +507,9 @@ impl Judge {
                 Kind::Rug | Kind::CoffeeTable => twist % 2,
                 _ => twist,
             };
-            let miss = (away / 120.0 + if twist == 0 { 0.0 } else { 0.6 } + slot.extra).min(1.0);
+            let square = twist == 0 && body.tilted == slot.tilted;
+            let slack = if item.kind == Kind::Rug { 60.0 } else { 120.0 };
+            let miss = (away / slack + if square { 0.0 } else { 0.6 } + slot.extra).min(1.0);
             if miss < best.0 {
                 best = (miss, away);
             }
@@ -467,15 +525,21 @@ impl Judge {
             return 1.0;
         }
         let distance = ahead - self.items[j].depth / 2.0;
-        let off = (170.0 - distance).max(distance - 360.0).max(0.0);
-        let sight = Rect::around([tv.center, seat.center]).grown(15.0);
-        let hidden = bodies.iter().enumerate().any(|(k, b)| {
-            k != i
-                && k != j
-                && self.items[k].height > 75.0
-                && b.as_ref().is_some_and(|b| b.bounds.overlap(&sight) > 0.0)
-        });
-        ((aside / 200.0) + off / 200.0 + if hidden { 0.5 } else { 0.0 }).min(1.0)
+        let width = self.items[i].width;
+        let off = (1.1 * width - distance).max(2.0 * (distance - 2.4 * width)).max(0.0);
+        let half = pt(width.min(self.items[j].width) / 2.0, 0.0).turned(seat.turn);
+        let front = seat.center + seat.facing() * (self.items[j].depth / 2.0);
+        let lane = Rect::around([front - half, front + half, tv.center - half, tv.center + half]);
+        let taken: f32 = bodies
+            .iter()
+            .enumerate()
+            .filter(|(k, _)| *k != i && *k != j && self.items[*k].height > LOW)
+            .filter_map(|(_, b)| b.as_ref())
+            .flat_map(Body::parts)
+            .map(|p| p.overlap(&lane))
+            .sum();
+        let blocked = 4.0 * taken / (lane.width() * lane.height()).max(1.0);
+        (aside / 200.0 + off / 200.0 + blocked).min(1.0)
     }
 
     fn balance(&self, bodies: &Bodies) -> f32 {
@@ -565,7 +629,11 @@ impl Judge {
 
     fn accessible(&self, i: usize, body: &Body, reaches: impl Fn(Point) -> bool) -> bool {
         let item = &self.items[i];
-        let (w, d) = (item.width / 2.0, item.depth / 2.0);
+        let (w, d) = if body.tilted {
+            (item.tilted_reach(), item.tilted_reach())
+        } else {
+            (item.width / 2.0, item.depth / 2.0)
+        };
         let away = rules::SQUEEZE / 2.0 + 11.0;
         let probe = |x: f32, y: f32| reaches(body.center + pt(x, y).turned(body.turn));
         let front = || [0.0, -w * 0.6, w * 0.6].into_iter().any(|x| probe(x, d + away));
@@ -587,13 +655,55 @@ impl Judge {
 
     /// Scores any arrangement, including one with overlaps made by hand.
     pub fn evaluate(&self, placements: &[Placement]) -> Layout {
+        self.layout(&self.bodies(placements))
+    }
+
+    fn bodies(&self, placements: &[Placement]) -> Bodies {
         let mut bodies: Bodies = vec![None; self.items.len()];
         for p in placements {
             if let Some(i) = self.items.iter().position(|i| i.id == p.item) {
-                bodies[i] = Some(self.body(i, p.center, p.turn));
+                bodies[i] = Some(self.body(i, p.center, p.turn, p.tilted));
             }
         }
-        self.layout(&bodies)
+        bodies
+    }
+
+    /// What each rule adds to the cost, lower being better. Together they make up the full cost.
+    pub fn terms(&self, placements: &[Placement]) -> [(&'static str, f32); 13] {
+        let bodies = self.bodies(placements);
+        let flow = self.flow(&bodies);
+        let mut sum = Piece::default();
+        let (mut outlook, mut missing) = (0.0, 0.0);
+        for (i, body) in bodies.iter().enumerate() {
+            let Some(body) = body else {
+                missing += self.missing(i);
+                continue;
+            };
+            let piece = self.piece(i, body, &bodies);
+            sum.crowding += piece.crowding;
+            sum.position += piece.position;
+            sum.glare += piece.glare;
+            sum.grouping += piece.grouping;
+            sum.room += piece.room;
+            sum.illegal += piece.illegal;
+            sum.off_limits += piece.off_limits;
+            outlook += piece.outlook.total();
+        }
+        [
+            ("Clearance", sum.crowding),
+            ("Position", sum.position),
+            ("Covered windows", sum.glare),
+            ("Grouping", sum.grouping),
+            ("Right room", sum.room),
+            ("Overlap", sum.illegal),
+            ("Off limits", sum.off_limits),
+            ("Outlook", outlook),
+            ("Left out", missing),
+            ("Balance", self.balance(&bodies)),
+            ("Bare rooms", BARE_ROOM * self.bare_rooms(&bodies) as f32),
+            ("Flow", Self::flow_cost(&flow)),
+            ("Openness", OPENNESS * (1.0 - flow.open)),
+        ]
     }
 
     pub fn layout(&self, bodies: &Bodies) -> Layout {
@@ -609,7 +719,12 @@ impl Judge {
                 left_out.push(item.id);
                 continue;
             };
-            placements.push(Placement { item: item.id, center: body.center, turn: body.turn });
+            placements.push(Placement {
+                item: item.id,
+                center: body.center,
+                turn: body.turn,
+                tilted: body.tilted,
+            });
             let piece = self.piece(i, body, bodies);
             sum.crowding += piece.crowding;
             sum.position += piece.position;
@@ -625,6 +740,12 @@ impl Judge {
                 note(6.0, format!("The {name} is hard to get to"));
             } else if piece.crowding > 1.2 {
                 note(piece.crowding, format!("It is tight around the {name}"));
+            }
+            if piece.off_limits > 0.3 * OFF_LIMITS {
+                note(
+                    piece.off_limits,
+                    format!("The {name} is in the way of a door, hall or stove"),
+                );
             }
             if piece.glare > 1.0 {
                 note(piece.glare, format!("The {name} covers a window"));
@@ -705,12 +826,15 @@ fn zones(item: &Item) -> Vec<Zone> {
     let (front, side) = match item.kind {
         Kind::Dresser | Kind::Wardrobe | Kind::Desk => (4.0, 0.0),
         Kind::Bed => (1.5, 2.0),
-        Kind::DiningTable => (1.5, 0.8),
+        Kind::DiningTable => (2.5, 2.5),
         _ => (2.0, 0.0),
     };
     let mut out = Vec::new();
     if gap.front > 0.0 {
         out.push(zone(-w, d, w, d + gap.front, front));
+    }
+    if matches!(item.kind, Kind::Sofa | Kind::Sectional) {
+        out.push(zone(-w, d + gap.front, w, d + SEATING_DEPTH, 2.5));
     }
     if gap.sides > 0.0 {
         let head = if item.kind == Kind::Bed { 45.0 } else { 0.0 };

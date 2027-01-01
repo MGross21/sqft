@@ -11,7 +11,7 @@ use std::{cell::RefCell, rc::Rc, time::Duration};
 use wasm_bindgen::prelude::*;
 use web_sys::{MessageEvent, Worker};
 
-const VARIATIONS: usize = 12;
+const VARIATIONS: usize = 6;
 const SEARCH_MS: u64 = 5_000;
 const REFRESH_MS: u64 = 600;
 
