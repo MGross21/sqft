@@ -5,12 +5,14 @@ use crate::{
     engine::{Gap, Judge, Problem},
     protocol::Found,
     samples::Sample,
+    share,
     units::Units,
     workers::{Aim, Eyes, Pool, RoomTask},
 };
 use leptos::prelude::*;
 use sqft_engine::{Item, Layout, Placement, Plan, Point, RoomKind, geometry::pt, layout::Note};
 use std::collections::BTreeMap;
+use wasm_bindgen::JsValue;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Seeing {
@@ -103,6 +105,8 @@ pub struct App {
     /// The solver could not be loaded.
     pub stuck: RwSignal<bool>,
     next_piece: StoredValue<u32>,
+    /// Furniture that came with a link, which new places should not start with.
+    borrowed: StoredValue<Vec<Piece>>,
     pub remark: RwSignal<Option<Remark>>,
     pub removed: RwSignal<Option<(usize, Piece)>>,
     pub dressed: Memo<Vec<Dressed>>,
@@ -159,6 +163,7 @@ impl App {
             unsaved: RwSignal::new(false),
             stuck: RwSignal::new(false),
             next_piece: StoredValue::new(1),
+            borrowed: StoredValue::default(),
             remark: RwSignal::new(None),
             removed: RwSignal::new(None),
             dressed,
@@ -169,6 +174,7 @@ impl App {
             dirty: StoredValue::new(false),
         };
         app.watch();
+        app.open_link();
         app
     }
 
@@ -202,7 +208,9 @@ impl App {
                 self.catch_up();
             }
         });
+        let link = window_event_listener(leptos::ev::hashchange, move |_| self.open_link());
         on_cleanup(move || {
+            link.remove();
             leave.remove();
             other.remove();
         });
@@ -218,13 +226,80 @@ impl App {
         }
     }
 
+    /// Opens the place in the page's address. Its id comes from the link, so a reload finds it again.
+    fn open_link(self) {
+        let fragment = window().location().hash().unwrap_or_default();
+        match share::from_fragment(&fragment) {
+            Some(Ok(home)) => {
+                self.leave();
+                let known =
+                    self.homes.with_untracked(|all| all.iter().find(|h| h.id == home.id).cloned());
+                let name = self.fresh_name(&home.name);
+                self.borrowed.set_value(home.pieces.clone());
+                self.show(known.unwrap_or(Home { name, ..home }));
+            }
+            Some(Err(())) => self.say("This link is broken or incomplete. Ask for it again."),
+            None => {}
+        }
+    }
+
+    pub fn say(self, text: &'static str) {
+        self.remark.set(Some(Remark { text, undo: false }));
+    }
+
+    /// The open place as part of a link, with the layout on show.
+    pub fn fragment(self) -> Option<String> {
+        let home = self.home(self.open.get_untracked()?);
+        share::to_fragment(&Home {
+            layouts: self.live.get_untracked().into_iter().collect(),
+            ..home
+        })
+    }
+
+    /// Adds the places of a backup. Those changed since stay next to their older version.
+    pub fn restore(self, places: Option<Vec<Home>>) {
+        let Some(places) = places else {
+            return self.say("This file is not a sqft backup.");
+        };
+        let mut saved = true;
+        for mut home in places {
+            let same = |h: &Home| h.id == home.id;
+            match self.homes.with_untracked(|all| all.iter().find(|h| same(h)).cloned()) {
+                Some(known) if known.same_as(&home) => continue,
+                Some(_) => {
+                    home.id = new_home_id();
+                    home.name = self.fresh_name(&home.name);
+                }
+                None => {}
+            }
+            saved &= data::save_home(&home);
+            self.homes.update(|all| all.push(home));
+        }
+        self.unsaved.set(!saved);
+        self.homes.set(data::load_homes());
+        if saved {
+            self.say("Your places are here now.");
+        }
+    }
+
     pub fn flush(self) {
         if !self.dirty.get_value() {
             return;
         }
         self.dirty.set_value(false);
         let Some(id) = self.open.get_untracked() else { return };
-        let home = Home {
+        let home = self.home(id);
+        let own = self.borrowed.with_value(|b| *b != home.pieces);
+        let saved = data::save_home(&home) && (!own || data::save("pieces", &home.pieces));
+        self.unsaved.set(!saved);
+        self.homes.update(|all| match all.iter_mut().find(|h| h.id == id) {
+            Some(h) => *h = home,
+            None => all.insert(0, home),
+        });
+    }
+
+    fn home(self, id: u32) -> Home {
+        Home {
             id,
             name: self.name.get_untracked(),
             plan: self.plan.get_untracked(),
@@ -234,12 +309,7 @@ impl App {
             pinned: self.pinned.get_untracked(),
             layouts: self.layouts.get_untracked(),
             changed: js_sys::Date::now(),
-        };
-        self.unsaved.set(!(data::save_home(&home) && data::save("pieces", &home.pieces)));
-        self.homes.update(|all| match all.iter_mut().find(|h| h.id == id) {
-            Some(h) => *h = home,
-            None => all.insert(0, home),
-        });
+        }
     }
 
     pub fn set_units(self, units: Units) {
@@ -254,8 +324,7 @@ impl App {
 
     pub fn begin(self, name: &str, plan: Plan) {
         self.close();
-        // Random, because another tab may be making a place too.
-        let id = (js_sys::Math::random() * f64::from(u32::MAX)) as u32;
+        let id = new_home_id();
         let pieces = Self::latest_pieces();
         self.show(Home { id, name: self.fresh_name(name), plan, pieces, ..Home::default() });
     }
@@ -343,6 +412,14 @@ impl App {
     }
 
     pub fn close(self) {
+        self.leave();
+        let bare = window().location().pathname().unwrap_or_default();
+        if let Ok(history) = window().history() {
+            let _ = history.replace_state_with_url(&JsValue::NULL, "", Some(&bare));
+        }
+    }
+
+    fn leave(self) {
         self.halt();
         self.dirty.set_value(true);
         self.flush();
@@ -768,6 +845,11 @@ impl App {
                 .collect()
         })
     }
+}
+
+/// Random, because another tab may be making a place too.
+fn new_home_id() -> u32 {
+    (js_sys::Math::random() * f64::from(u32::MAX)) as u32
 }
 
 impl Default for App {
