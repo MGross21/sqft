@@ -18,5 +18,6 @@ if (self.name === "helper") {
     wasm_bindgen.help();
   };
 } else {
-  wasm_bindgen({ module_or_path: wasm });
+  // A failed promise stays inside the worker; an error reaches the page.
+  wasm_bindgen({ module_or_path: wasm }).catch((e) => setTimeout(() => { throw e; }));
 }

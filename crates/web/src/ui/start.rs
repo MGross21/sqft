@@ -3,7 +3,7 @@ use super::{
     stage::plan_box,
 };
 use crate::{
-    data::{Home, starter},
+    data::{Home, Piece, starter},
     draw, image,
     protocol::Look,
     samples::{SAMPLES, furnished},
@@ -61,7 +61,7 @@ pub(super) fn Start() -> impl IntoView {
             <section class="intro">
                 <h1>"See how your furniture fits before you move"</h1>
                 <p>
-                    "Start with a picture of the floor plan. It gets redrawn to scale, then your furniture is arranged in it a dozen different ways."
+                    "Start with a picture of the floor plan. It gets redrawn to scale, then your furniture is arranged in it several different ways."
                 </p>
             </section>
             <section
@@ -146,7 +146,7 @@ pub(super) fn Start() -> impl IntoView {
                         .map(|(i, s)| {
                             let plan = s.plan();
                             let items: Vec<_> =
-                                starter(s.small).iter().flat_map(super::super::data::Piece::copies).collect();
+                                starter(s.small).iter().flat_map(Piece::copies).collect();
                             let furnished = draw::arrangement(&items, &furnished(i));
                             view! {
                                 <button class="plan-card" on:click=move |_| app.begin_sample(s)>
@@ -187,9 +187,7 @@ fn Saved() -> impl IntoView {
     let app = app();
     let card = move |home: Home| {
         let (id, name) = (home.id, home.name.clone());
-        let items: Vec<_> = app
-            .pieces
-            .with_untracked(|p| p.iter().flat_map(super::super::data::Piece::copies).collect());
+        let items: Vec<_> = home.pieces.iter().flat_map(Piece::copies).collect();
         let furnished = home.layouts.first().map_or_default(|l| draw::arrangement(&items, l));
         let (plan, area) = (home.plan.clone(), home.plan.area());
         view! {
@@ -220,7 +218,7 @@ fn Saved() -> impl IntoView {
             <section class="samples">
                 <h2>"Your places"</h2>
                 <div class="plans">
-                    <For each=move || app.homes.get() key=|h| h.id children=card/>
+                    <For each=move || app.homes.get() key=|h| (h.id, h.changed.to_bits()) children=card/>
                 </div>
             </section>
         </Show>

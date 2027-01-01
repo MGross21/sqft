@@ -36,7 +36,7 @@ features = [
   "Event", "File", "FileList", "Headers", "HtmlAnchorElement", "HtmlCanvasElement", "HtmlDialogElement",
   "HtmlElement", "HtmlImageElement", "HtmlInputElement", "HtmlSelectElement", "ImageBitmap", "ImageData",
   "KeyboardEvent", "MediaQueryList", "MessageEvent", "Navigator", "Performance", "PointerEvent", "ReadableStream",
-  "ReadableStreamDefaultReader", "ResizeObserver", "Response", "ScrollIntoViewOptions", "ScrollLogicalPosition", "Storage", "Url", "WheelEvent", "Window",
+  "ReadableStreamDefaultReader", "ResizeObserver", "Response", "ScrollIntoViewOptions", "ScrollLogicalPosition", "Storage", "StorageEvent", "Url", "WheelEvent", "Window",
   "Worker", "WorkerGlobalScope", "WorkerNavigator", "WorkerOptions",
 ]
 

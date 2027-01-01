@@ -28,8 +28,14 @@ struct Hand {
 }
 
 impl Hand {
-    fn new(script: &str, receive: impl Fn(String) + 'static) -> Option<Self> {
+    fn new(
+        script: &str,
+        receive: impl Fn(String) + 'static,
+        fail: impl Fn() + 'static,
+    ) -> Option<Self> {
         let worker = Worker::new(script).ok()?;
+        let broken = Closure::<dyn Fn()>::new(fail);
+        worker.set_onerror(Some(broken.into_js_value().unchecked_ref()));
         let queue = Rc::<RefCell<Queue>>::default();
         let handler = Closure::<dyn Fn(MessageEvent)>::new({
             let (worker, queue) = (worker.clone(), Rc::clone(&queue));
@@ -69,6 +75,7 @@ impl Hand {
 pub struct Pool {
     hands: Vec<Hand>,
     found: Vec<Vec<Layout>>,
+    lost: usize,
     run: u32,
 }
 
@@ -81,9 +88,13 @@ pub fn start(app: App) {
     let seed = js_sys::Date::now() as u64;
     app.pool.update_value(|pool| {
         if pool.hands.is_empty() {
+            pool.lost = 0;
             let cores = window().navigator().hardware_concurrency() as usize;
             pool.hands = (0..cores.saturating_sub(1).clamp(1, 8))
-                .filter_map(|i| Hand::new("worker.js?solver", move |text| receive(app, i, &text)))
+                .filter_map(|i| {
+                    let hear = move |text: String| receive(app, i, &text);
+                    Hand::new("worker.js?solver", hear, move || lose(app))
+                })
                 .collect();
         }
         pool.run += 1;
@@ -96,6 +107,7 @@ pub fn start(app: App) {
             });
         }
     });
+    app.stuck.set(false);
     app.busy.set(true);
     app.chosen.set(0);
     let run = app.pool.with_value(|p| p.run);
@@ -119,6 +131,19 @@ fn finish_later(app: App, run: u32, after: u64) {
         stop(app);
     };
     set_timeout(finish, Duration::from_millis(after));
+}
+
+/// Gives up once no solver is left. The next try starts new ones.
+fn lose(app: App) {
+    let none_left = app.pool.try_update_value(|pool| {
+        pool.lost += 1;
+        pool.lost >= pool.hands.len()
+    });
+    if none_left == Some(true) {
+        app.pool.update_value(|pool| pool.hands.drain(..).for_each(|h| h.worker.terminate()));
+        app.busy.set(false);
+        app.stuck.set(true);
+    }
 }
 
 pub fn stop(app: App) {
@@ -155,7 +180,14 @@ pub fn look(app: App, what: Look, picture: &Picture) {
     app.seeing.set(Seeing::Thinking);
     app.eyes.update_value(|eyes| {
         if eyes.0.is_none() {
-            eyes.0 = Hand::new("worker.js?vision", move |text| see(app, &text));
+            let fail = move || {
+                app.eyes.update_value(|eyes| eyes.0 = None);
+                app.seeing.set(Seeing::Failed(
+                    "The picture reader could not load. Check your connection and try again."
+                        .into(),
+                ));
+            };
+            eyes.0 = Hand::new("worker.js?vision", move |text| see(app, &text), fail);
         }
         let Some(hand) = &eyes.0 else { return };
         let what = serde_json::to_string(&what).unwrap_or_default();

@@ -2,7 +2,7 @@ use super::parts::{Icon, icon};
 use crate::{
     draw::{self, Dressed},
     edit::{self, Hit, Tool},
-    state::{App, app},
+    state::{App, Step, app},
 };
 use leptos::{ev, html, prelude::*};
 use sqft_engine::{
@@ -256,6 +256,9 @@ impl Stage {
             Gesture::Piece { id, grip, start, moved } => {
                 if !moved && s.distance(start) < 5.0 {
                     return;
+                }
+                if !moved {
+                    self.app.remember(Step::Alone);
                 }
                 self.dragging.set(true);
                 self.gesture.set_value(Gesture::Piece { id, grip, start, moved: true });
