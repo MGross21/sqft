@@ -19,3 +19,4 @@ check $CARGO_BUILD_WARNINGS="deny":
     cargo clippy -p sqft-engine --all-targets
     cargo clippy -p sqft-web --target wasm32-unknown-unknown
     cargo test -p sqft-engine --release
+    cargo test -p sqft-web --lib
