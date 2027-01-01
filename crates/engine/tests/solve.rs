@@ -1,6 +1,7 @@
 #![expect(clippy::unwrap_used, reason = "helpers fail the test they serve")]
 
 use sqft_engine::geometry::pt;
+use sqft_engine::layout::Note;
 use sqft_engine::solve::{Judge, Problem, Solver, evaluate, pick_varied};
 use sqft_engine::{Item, Kind, Layout, OpeningKind, Placement, Plan, Point, Rect, RoomKind, Wall};
 
@@ -129,7 +130,7 @@ fn hand_made_mess_scores_low_with_reasons() {
         .collect();
     let layout = evaluate(&problem, &heap);
     assert!(layout.score.total < 10.0, "{}", layout.score.total);
-    assert!(layout.score.notes.iter().any(|n| n.contains("overlaps")));
+    assert!(layout.score.notes.iter().any(|n| n.text.contains("overlaps")));
 }
 
 #[test]
@@ -321,4 +322,11 @@ fn gaps_measure_to_the_nearest_wall_or_piece() {
     assert!(!ahead(300.0).tight && ahead(120.0).tight);
     let left = gaps(300.0).into_iter().find(|g| g.to.x < g.from.x - 1.0).unwrap();
     assert!((left.length() - (195.0 - dresser.width / 2.0)).abs() < 3.0);
+}
+
+#[test]
+fn notes_saved_as_plain_text_still_load() {
+    let notes: Vec<Note> = serde_json::from_str(r#"["old",{"text":"new","item":3}]"#).unwrap();
+    assert_eq!(notes[0], Note { text: "old".into(), item: None });
+    assert_eq!(notes[1], Note { text: "new".into(), item: Some(3) });
 }

@@ -1,12 +1,12 @@
 use crate::{
-    engine::pick_varied,
+    engine::{Problem, difference, pick_varied},
     image::Picture,
     protocol::{FromSolver, FromVision, Look, ToSolver},
     state::{App, Seeing},
 };
 use js_sys::{Array, Uint8Array};
 use leptos::prelude::*;
-use sqft_engine::Layout;
+use sqft_engine::{Item, Layout};
 use std::{cell::RefCell, rc::Rc, time::Duration};
 use wasm_bindgen::prelude::*;
 use web_sys::{MessageEvent, Worker};
@@ -86,11 +86,71 @@ pub struct Pool {
     started: f64,
     best: f32,
     rose: f64,
+    /// Set while only one room is being rearranged.
+    room: Option<RoomTask>,
+}
+
+pub struct RoomTask {
+    pub room: usize,
+    /// A piece that belongs to the room without standing in it.
+    pub also: Option<u32>,
+    pub before: Layout,
+    pub moving: Vec<Item>,
+    pub aim: Aim,
+}
+
+pub enum Aim {
+    /// Get rid of the note with this text by moving only the piece it is about and its partners.
+    FixNear(String),
+    /// The same by moving the whole room.
+    Fix(String),
+    Another,
+}
+
+/// Points a fix may cost elsewhere.
+const WORTH_FIXING: f32 = 4.0;
+/// A room is not rearranged into something this much worse than the best way found.
+const WORSE: f32 = 12.0;
+
+impl RoomTask {
+    fn choose(&self, found: Vec<Layout>) -> Result<Layout, &'static str> {
+        let moving = Problem { items: self.moving.clone(), ..Problem::default() };
+        let changed = |l: &Layout| difference(&moving, &self.before, l);
+        match &self.aim {
+            Aim::FixNear(note) | Aim::Fix(note) => {
+                let value = |l: &Layout| l.score.total - 10.0 * changed(l);
+                found
+                    .into_iter()
+                    .filter(|l| l.score.notes.iter().all(|n| n.text != *note))
+                    .filter(|l| l.score.total > self.before.score.total - WORTH_FIXING)
+                    .max_by(|a, b| value(a).total_cmp(&value(b)))
+                    .ok_or("Moving things within this room does not fix that.")
+            }
+            Aim::Another => {
+                let best = found.iter().map(|l| l.score.total).fold(f32::MIN, f32::max);
+                let other = |l: &Layout| l.score.total > best - WORSE && changed(l) > 0.2;
+                let found = found.into_iter().filter(other).collect();
+                let mut picked = pick_varied(&moving, found, VARIATIONS);
+                let at = js_sys::Math::random() * picked.len() as f64;
+                (!picked.is_empty())
+                    .then(|| picked.swap_remove(at as usize))
+                    .ok_or("There is no other good way to arrange this room.")
+            }
+        }
+    }
 }
 
 pub fn start(app: App) {
+    start_with(app, &app.problem(), None);
+    app.chosen.set(0);
+}
+
+pub fn start_room(app: App, problem: &Problem, task: RoomTask) {
+    start_with(app, problem, Some(task));
+}
+
+fn start_with(app: App, problem: &Problem, room: Option<RoomTask>) {
     stop(app);
-    let problem = app.problem();
     if problem.items.is_empty() || problem.plan.rooms.is_empty() {
         return;
     }
@@ -107,6 +167,7 @@ pub fn start(app: App) {
                 .collect();
         }
         pool.run += 1;
+        pool.room = room;
         pool.started = js_sys::Date::now();
         (pool.best, pool.rose) = (f32::MIN, pool.started);
         pool.found = vec![Vec::new(); pool.hands.len()];
@@ -120,7 +181,6 @@ pub fn start(app: App) {
     });
     app.stuck.set(false);
     app.busy.set(true);
-    app.chosen.set(0);
     let run = app.pool.with_value(|p| p.run);
     follow(app, run);
 }
@@ -130,11 +190,21 @@ fn follow(app: App, run: u32) {
         if !app.pool.with_value(|p| p.run == run) || !app.busy.get_untracked() {
             return;
         }
-        refresh(app, run);
-        if app.pool.try_update_value(Pool::settled) == Some(true) {
-            stop(app);
-        } else {
-            follow(app, run);
+        if app.pool.with_value(|p| p.room.is_none()) {
+            refresh(app, run);
+        }
+        if app.pool.try_update_value(Pool::settled) != Some(true) {
+            return follow(app, run);
+        }
+        stop(app);
+        let found = app.pool.try_update_value(|p| Some((p.room.take()?, p.found.concat())));
+        if let Some((task, found)) = found.flatten() {
+            let whole = found.iter().filter(|l| l.left_out.is_empty());
+            let scored = whole.map(|l| app.score(&l.placements)).collect();
+            match (task.choose(scored), task.aim) {
+                (Err(_), Aim::FixNear(note)) => app.rearrange(task.room, task.also, Aim::Fix(note)),
+                (found, _) => app.settle_room(found),
+            }
         }
     };
     set_timeout(look, Duration::from_millis(REFRESH_MS));
@@ -150,8 +220,14 @@ impl Pool {
         }
         let count = self.found.iter().map(Vec::len).sum::<usize>();
         let long = now - self.started;
-        let quiet = now - self.rose > QUIET_MS && long > SHORTEST_MS && count >= PLENTY;
-        count > 0 && (quiet || long > LONGEST_MS)
+        // One room has far fewer ways to be arranged.
+        let (part, plenty) = match self.room.as_ref().map(|r| &r.aim) {
+            None => (1.0, PLENTY),
+            Some(Aim::Another) => (0.5, 2 * PLENTY),
+            Some(_) => (0.5, 1),
+        };
+        let quiet = now - self.rose > part * QUIET_MS && long > part * SHORTEST_MS;
+        count > 0 && (quiet && count >= plenty || long > part * LONGEST_MS)
     }
 }
 

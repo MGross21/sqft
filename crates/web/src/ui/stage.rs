@@ -34,9 +34,13 @@ struct View {
 enum Gesture {
     #[default]
     None,
-    Swipe(Point),
+    Swipe {
+        from: Point,
+        tap: bool,
+    },
     Pan {
         from: Point,
+        tap: bool,
         view: View,
     },
     Pinch {
@@ -57,6 +61,7 @@ enum Gesture {
 enum Pop {
     Room(usize),
     Opening(usize),
+    Furnished { room: usize, at: Point },
     Length { now: f32, at: Point },
 }
 
@@ -164,6 +169,7 @@ impl Stage {
             });
         }
         let p = self.to_plan(s);
+        let had_pop = self.pop.get_untracked().is_some();
         self.pop.set(None);
         let next = if self.app.editing.get_untracked() {
             self.edit_down(p, s)
@@ -173,16 +179,18 @@ impl Stage {
             let center = untrack(|| self.app.placement(id)).map_or(p, |at| at.center);
             Gesture::Piece { id, grip: p - center, start: s, moved: false }
         } else {
+            let tap = self.app.selected.get_untracked().is_none() && !had_pop;
             self.app.selected.set(None);
-            self.empty_down(s)
+            self.empty_down(s, tap)
         };
         self.gesture.set_value(next);
     }
 
-    fn empty_down(self, s: Point) -> Gesture {
+    /// `tap`: a press without moving opens the room's menu.
+    fn empty_down(self, from: Point, tap: bool) -> Gesture {
         match self.zoom.get_untracked() {
-            Some(view) => Gesture::Pan { from: s, view },
-            None => Gesture::Swipe(s),
+            Some(view) => Gesture::Pan { from, tap, view },
+            None => Gesture::Swipe { from, tap },
         }
     }
 
@@ -197,7 +205,7 @@ impl Stage {
                     Some(Hit::Opening(i)) => self.pop.set(Some(Pop::Opening(i))),
                     _ => {}
                 }
-                return self.empty_down(s);
+                return self.empty_down(s, false);
             }
             Tool::Erase => {
                 if let Some(hit) = found {
@@ -240,8 +248,8 @@ impl Stage {
             return;
         }
         match self.gesture.get_value() {
-            Gesture::None | Gesture::Swipe(_) => {}
-            Gesture::Pan { from, view } => {
+            Gesture::None | Gesture::Swipe { .. } => {}
+            Gesture::Pan { from, view, .. } => {
                 let center = view.center - (s - from) * view.scale;
                 self.zoom.set(Some(View { center, ..view }));
             }
@@ -316,8 +324,20 @@ impl Stage {
         let ended = self.gesture.get_value();
         self.gesture.set_value(Gesture::None);
         self.dragging.set(false);
+        if let Gesture::Swipe { from, tap: true } | Gesture::Pan { from, tap: true, .. } = ended
+            && left == 0
+            && e.type_() == "pointerup"
+            && s.distance(from) < 6.0
+        {
+            let at = self.to_plan(s);
+            let room = self.app.plan.with_untracked(|plan| plan.room_at(at));
+            if let Some(room) = room.filter(|&r| !self.app.inside(r).is_empty()) {
+                self.pop.set(Some(Pop::Furnished { room, at }));
+            }
+            return;
+        }
         match ended {
-            Gesture::Swipe(from) if left == 0 && !self.app.editing.get_untracked() => {
+            Gesture::Swipe { from, .. } if left == 0 && !self.app.editing.get_untracked() => {
                 let d = s - from;
                 if d.x.abs() > 45.0 && d.x.abs() > d.y.abs() * 1.5 {
                     self.app.flip(if d.x < 0.0 { 1 } else { -1 });
@@ -342,6 +362,11 @@ impl Stage {
             _ => {}
         }
     }
+}
+
+/// On a phone the plan may have been scrolled out of sight.
+pub(super) fn show_plan() {
+    window().scroll_to_with_x_and_y(0.0, 0.0);
 }
 
 const PRINT_WIDTH: f32 = 590.0;
@@ -937,7 +962,7 @@ fn Popover(stage: Stage) -> impl IntoView {
     move || {
         let pop = stage.pop.get()?;
         let anchor = match pop {
-            Pop::Length { at, .. } => at,
+            Pop::Length { at, .. } | Pop::Furnished { at, .. } => at,
             Pop::Room(i) => app.plan.with(|p| p.rooms.get(i).map(|r| draw::label_spot(p, r)))?,
             Pop::Opening(i) => app.plan.with(|p| p.openings.get(i).map(|o| (o.a + o.b) * 0.5))?,
         };
@@ -946,18 +971,23 @@ fn Popover(stage: Stage) -> impl IntoView {
             let long = app.plan.with(|p| p.openings.get(i).map_or(0.0, |o| o.a.distance(o.b)));
             y += long / stage.view().scale;
         }
-        let tall = if matches!(pop, Pop::Room(_)) { 380.0 } else { 220.0 };
+        let tall = match pop {
+            Pop::Room(_) => 380.0,
+            Pop::Furnished { .. } => 120.0,
+            _ => 220.0,
+        };
         y = y.min(stage.size.get().1 - tall).max(8.0);
         let inside = match pop {
             Pop::Room(i) => view! { <RoomPop stage index=i/> }.into_any(),
             Pop::Opening(i) => view! { <OpeningPop stage index=i/> }.into_any(),
+            Pop::Furnished { room, .. } => view! { <FurnishedPop stage room/> }.into_any(),
             Pop::Length { now, .. } => view! { <LengthPop stage now/> }.into_any(),
         };
         Some(view! {
             <div
                 class="pop"
                 role="dialog"
-                aria-label="Change plan"
+                aria-label=if matches!(pop, Pop::Furnished { .. }) { "Change room" } else { "Change plan" }
                 style:left=format!("{x:.0}px")
                 style:top=if up { "auto".to_owned() } else { format!("{y:.0}px") }
                 style:bottom=if up { format!("{y:.0}px") } else { "auto".to_owned() }
@@ -1007,6 +1037,40 @@ fn RoomPop(stage: Stage, index: usize) -> impl IntoView {
             <LengthInput stage label="Length" now=sides.1/>
         </div>
         <p class="hint">"Changing a length resizes the whole plan to match."</p>
+    }
+}
+
+#[component]
+fn FurnishedPop(stage: Stage, room: usize) -> impl IntoView {
+    let app = stage.app;
+    let ids = app.inside(room);
+    let name = app.room_names().get(room).cloned();
+    let taped = untrack(|| ids.iter().all(|&id| app.is_pinned(id)));
+    view! {
+        <h3>{name}</h3>
+        <div class="row">
+            <button
+                class="quiet"
+                disabled=taped
+                on:click=move |_| {
+                    stage.pop.set(None);
+                    app.shuffle_room(room);
+                }
+            >
+                {icon(Icon::Shuffle)}
+                "Shuffle this room"
+            </button>
+            <button
+                class="quiet"
+                on:click=move |_| {
+                    stage.pop.set(None);
+                    app.tape_all(&ids, !taped);
+                }
+            >
+                {icon(Icon::Tape)}
+                {if taped { "Untape all" } else { "Tape all" }}
+            </button>
+        </div>
     }
 }
 

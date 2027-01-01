@@ -4,7 +4,7 @@ use super::reach::{Areas, Walkable};
 use super::rules::{self, NEVER, Slot, WALKWAY};
 use crate::geometry::{Point, Rect, pt};
 use crate::item::{Item, Kind};
-use crate::layout::{Layout, Placement, Score};
+use crate::layout::{Layout, Note, Placement, Score};
 use crate::plan::{Plan, RoomKind};
 use std::cell::RefCell;
 
@@ -238,6 +238,15 @@ impl Judge {
             parts,
             count,
         }
+    }
+
+    /// Ids of the pieces that are grouped with one, such as the chairs of a table. Rugs can stay.
+    pub fn partners(&self, item: u32) -> Vec<u32> {
+        let Some(i) = self.items.iter().position(|i| i.id == item) else { return Vec::new() };
+        let together = |j: &usize| {
+            !is_flat(self.items[*j].kind) && (self.anchored[i][*j] || self.anchored[*j][i])
+        };
+        (0..self.items.len()).filter(together).map(|j| self.items[j].id).collect()
     }
 
     pub fn clashes(&self, i: usize, a: &Body, j: usize, b: &Body) -> bool {
@@ -710,7 +719,7 @@ impl Judge {
         let flow = self.flow(bodies);
         let mut sum = Piece::default();
         let mut outlook = 0.0;
-        let mut worst: Vec<(f32, String)> = Vec::new();
+        let mut worst: Vec<(f32, Note)> = Vec::new();
         let (mut placements, mut left_out) = (Vec::new(), Vec::new());
         for (i, body) in bodies.iter().enumerate() {
             let item = &self.items[i];
@@ -731,7 +740,9 @@ impl Judge {
             sum.grouping += piece.grouping;
             sum.glare += piece.glare;
             outlook += piece.outlook.total();
-            let mut note = |weight: f32, text: String| worst.push((weight, text));
+            let mut note = |weight: f32, text: String| {
+                worst.push((weight, Note { text, item: Some(item.id) }));
+            };
             if !body.legal {
                 note(20.0, format!("The {name} is in a wall or doorway"));
             } else if piece.illegal > 0.0 {
@@ -768,16 +779,19 @@ impl Judge {
                 note(piece.grouping, "The TV is hard to see from the seating".into());
             }
         }
+        let mut note = |weight: f32, text: &str| {
+            worst.push((weight, Note { text: text.into(), item: None }));
+        };
         if flow.cut_doors > 0 {
-            worst.push((12.0, "A doorway is blocked".into()));
+            note(12.0, "A doorway is blocked");
         }
         if flow.open < 0.35 && !left_out.is_empty() {
-            worst.push((3.0, "This is more furniture than the space can take".into()));
+            note(3.0, "This is more furniture than the space can take");
         } else if flow.open < 0.35 {
-            worst.push((3.0, "It all fits, but leaves little room to move".into()));
+            note(3.0, "It all fits, but leaves little room to move");
         }
         worst.sort_by(|a, b| b.0.total_cmp(&a.0));
-        worst.dedup_by(|a, b| a.1 == b.1);
+        worst.dedup_by(|a, b| a.1.text == b.1.text);
 
         let open_area = {
             let Scratch { walkable, areas, .. } = &mut *self.scratch.borrow_mut();
@@ -799,7 +813,7 @@ impl Judge {
                 balance,
                 openness: flow.open,
                 open_area,
-                notes: worst.into_iter().map(|(_, text)| text).collect(),
+                notes: worst.into_iter().map(|(_, note)| note).collect(),
             },
         }
     }

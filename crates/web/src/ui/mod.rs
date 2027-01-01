@@ -249,6 +249,14 @@ fn Workspace() -> impl IntoView {
 #[component]
 fn Removed() -> impl IntoView {
     let app = app();
+    Effect::new(move |timer: Option<Option<TimeoutHandle>>| {
+        if let Some(timer) = timer.flatten() {
+            timer.clear();
+        }
+        app.remark.get()?;
+        let hide = move || app.remark.set(None);
+        set_timeout_with_handle(hide, std::time::Duration::from_secs(6)).ok()
+    });
     Effect::new(move |_| {
         if let Some((_, piece)) = app.removed.get() {
             let id = piece.item.id;
@@ -267,6 +275,22 @@ fn Removed() -> impl IntoView {
     });
     view! {
         <div class="toast-spot" role="status">
+            {move || {
+                app.remark
+                    .get()
+                    .map(|remark| {
+                        view! {
+                            <div class="toast">
+                                <span>{remark.text}</span>
+                                {remark
+                                    .undo
+                                    .then(|| {
+                                        view! { <button on:click=move |_| app.undo()>"Undo"</button> }
+                                    })}
+                            </div>
+                        }
+                    })
+            }}
             {move || {
                 app.removed
                     .get()

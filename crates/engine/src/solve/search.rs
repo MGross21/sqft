@@ -15,6 +15,7 @@ pub struct Solver {
     judge: Judge,
     rng: fastrand::Rng,
     pinned: Vec<bool>,
+    free: Vec<usize>,
     fixed: Bodies,
     now: Bodies,
     cost: f32,
@@ -41,6 +42,7 @@ impl Solver {
         }
         let cost = judge.cost(&fixed);
         Self {
+            free: (0..fixed.len()).filter(|&i| fixed[i].is_none()).collect(),
             rng: fastrand::Rng::with_seed(seed),
             pinned: fixed.iter().map(Option::is_some).collect(),
             now: fixed.clone(),
@@ -65,11 +67,11 @@ impl Solver {
     }
 
     const fn cycle_length(&self) -> u32 {
-        8_000 + 1_500 * self.now.len() as u32
+        8_000 + 1_500 * self.free.len() as u32
     }
 
     pub fn run(&mut self, steps: u32) {
-        if self.pinned.iter().all(|&p| p) {
+        if self.free.is_empty() {
             return;
         }
         for _ in 0..steps {
@@ -139,14 +141,11 @@ impl Solver {
 
     fn propose(&mut self, heat: f32) -> bool {
         let n = self.now.len();
-        let mut i = self.rng.usize(..n);
+        let mut i = self.free[self.rng.usize(..self.free.len())];
         if self.rng.f32() < 0.3
             && let Some(missing) = (0..n).map(|k| (i + k) % n).find(|&k| self.now[k].is_none())
         {
             i = missing;
-        }
-        if self.pinned[i] {
-            return false;
         }
         let Some(old) = self.now[i] else {
             return self.spot(i).is_some_and(|b| self.place(i, b));

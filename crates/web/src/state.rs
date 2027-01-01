@@ -6,10 +6,10 @@ use crate::{
     protocol::Found,
     samples::Sample,
     units::Units,
-    workers::{Eyes, Pool},
+    workers::{Aim, Eyes, Pool, RoomTask},
 };
 use leptos::prelude::*;
-use sqft_engine::{Item, Layout, Placement, Plan, Point, RoomKind};
+use sqft_engine::{Item, Layout, Placement, Plan, Point, RoomKind, geometry::pt, layout::Note};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -57,6 +57,14 @@ pub enum Step {
     Piece(u32),
 }
 
+/// Said in passing at the bottom of the page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Remark {
+    pub text: &'static str,
+    /// Offers to take the last change back.
+    pub undo: bool,
+}
+
 const LONGEST_PAST: usize = 60;
 const ONE_STEP_MS: f64 = 1_000.0;
 
@@ -95,6 +103,7 @@ pub struct App {
     /// The solver could not be loaded.
     pub stuck: RwSignal<bool>,
     next_piece: StoredValue<u32>,
+    pub remark: RwSignal<Option<Remark>>,
     pub removed: RwSignal<Option<(usize, Piece)>>,
     pub dressed: Memo<Vec<Dressed>>,
     pub items: Memo<Vec<Item>>,
@@ -150,6 +159,7 @@ impl App {
             unsaved: RwSignal::new(false),
             stuck: RwSignal::new(false),
             next_piece: StoredValue::new(1),
+            remark: RwSignal::new(None),
             removed: RwSignal::new(None),
             dressed,
             items: Memo::new(move |_| dressed.with(|d| d.iter().map(|d| d.item.clone()).collect())),
@@ -323,6 +333,7 @@ impl App {
         self.chosen.set(0);
         self.history.set(History::default());
         self.removed.set(None);
+        self.remark.set(None);
         self.expanded.set(None);
         self.selected.set(None);
         self.editing.set(false);
@@ -359,6 +370,7 @@ impl App {
 
     /// Call before a change that undo should be able to take back.
     pub fn remember(self, step: Step) {
+        self.remark.set(None);
         let now = js_sys::Date::now();
         let joins = self.history.with_untracked(|h| {
             step != Step::Alone && h.last.is_some_and(|(s, at)| s == step && now - at < ONE_STEP_MS)
@@ -412,6 +424,7 @@ impl App {
         let Some(m) = moment else { return };
         self.selected.set(None);
         self.removed.set(None);
+        self.remark.set(None);
         self.plan.set(m.plan);
         self.pieces.set(m.pieces);
         self.keep.set(m.keep);
@@ -500,6 +513,95 @@ impl App {
             self.remember(Step::Alone);
         }
         crate::workers::start(self);
+    }
+
+    /// Ids of the placed pieces that stand in a room.
+    pub fn inside(self, room: usize) -> Vec<u32> {
+        let live = self.live.get_untracked().unwrap_or_default();
+        self.plan.with_untracked(|plan| {
+            let here = |p: &&Placement| plan.room_at(p.center) == Some(room);
+            live.placements.iter().filter(here).map(|p| p.item).collect()
+        })
+    }
+
+    pub fn fix(self, note: &Note) {
+        let Some(at) = note.item.and_then(|id| untrack(|| self.placement(id))) else { return };
+        let room = self.plan.with_untracked(|plan| {
+            plan.room_at(at.center).or_else(|| {
+                let away = |r: usize| {
+                    let b = plan.rooms[r].bounds();
+                    let (x, y) = (at.center.x, at.center.y);
+                    pt(x.clamp(b.min.x, b.max.x), y.clamp(b.min.y, b.max.y)).distance(at.center)
+                };
+                (0..plan.rooms.len()).min_by(|&a, &b| away(a).total_cmp(&away(b)))
+            })
+        });
+        if let Some(room) = room {
+            self.rearrange(room, note.item, Aim::FixNear(note.text.clone()));
+        }
+    }
+
+    pub fn shuffle_room(self, room: usize) {
+        self.rearrange(room, None, Aim::Another);
+    }
+
+    /// Moves only what stands in one room, along with `also`.
+    pub fn rearrange(self, room: usize, also: Option<u32>, aim: Aim) {
+        self.halt();
+        let Some(before) = self.live.get_untracked() else { return };
+        let mut ids = self.inside(room);
+        if let (Some(id), Aim::FixNear(_)) = (also, &aim) {
+            let partners = untrack(|| self.judged(|j| j.partners(id)));
+            ids.retain(|i| partners.contains(i));
+        }
+        ids.extend(also);
+        ids.sort_unstable();
+        ids.dedup();
+        ids.retain(|&id| !untrack(|| self.is_pinned(id)));
+        if ids.is_empty() {
+            let text = "Everything in this room is taped down.";
+            return self.remark.set(Some(Remark { text, undo: false }));
+        }
+        let mut problem = self.problem();
+        problem.items.retain(|i| before.placements.iter().any(|p| p.item == i.id));
+        for item in &mut problem.items {
+            if ids.contains(&item.id) {
+                item.room = Some(room);
+            }
+        }
+        problem.pinned =
+            before.placements.iter().filter(|p| !ids.contains(&p.item)).copied().collect();
+        let moving = problem.items.iter().filter(|i| ids.contains(&i.id)).cloned().collect();
+        crate::workers::start_room(self, &problem, RoomTask { room, also, before, moving, aim });
+    }
+
+    /// Takes over a layout of the same pieces, or explains why there is none.
+    pub fn settle_room(self, found: Result<Layout, &'static str>) {
+        let remark = match found {
+            Ok(layout) => {
+                self.remember(Step::Alone);
+                self.live.set(Some(layout));
+                self.keep_move();
+                Remark { text: "Room rearranged", undo: true }
+            }
+            Err(text) => Remark { text, undo: false },
+        };
+        self.remark.set(Some(remark));
+    }
+
+    pub fn tape_all(self, ids: &[u32], on: bool) {
+        self.halt();
+        self.remember(Step::Alone);
+        let at: Vec<_> = ids.iter().filter_map(|&id| untrack(|| self.placement(id))).collect();
+        self.pinned.update(|pinned| {
+            for p in at {
+                if on {
+                    pinned.insert(p.item, p);
+                } else {
+                    pinned.remove(&p.item);
+                }
+            }
+        });
     }
 
     pub fn halt(self) {

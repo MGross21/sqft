@@ -1,7 +1,7 @@
 use super::parts::{Icon, icon};
-use crate::{draw, export, state::app};
+use crate::{draw, export, state::app, ui::stage::show_plan};
 use leptos::{html, prelude::*};
-use sqft_engine::layout::Score;
+use sqft_engine::layout::{Note, Score};
 
 type Part = fn(&Score) -> f32;
 
@@ -139,7 +139,7 @@ pub(super) fn Report() -> impl IntoView {
                     .then(|| {
                         view! {
                             <ul class="notes">
-                                {notes.into_iter().take(4).map(|n| view! { <li>{n}</li> }).collect_view()}
+                                {notes.into_iter().take(4).map(|note| view! { <Remedy note/> }).collect_view()}
                             </ul>
                         }
                     })
@@ -168,4 +168,34 @@ pub(super) fn Report() -> impl IntoView {
             </div>
         </section>
     }
+}
+
+#[component]
+fn Remedy(note: Note) -> impl IntoView {
+    let app = app();
+    let Some(id) = note.item else { return view! { <li>{note.text}</li> }.into_any() };
+    let text = note.text.clone();
+    view! {
+        <li>
+            <button
+                class="about"
+                on:click=move |_| {
+                    app.show_solid(false);
+                    app.selected.set(Some(id));
+                    show_plan();
+                }
+            >
+                {text}
+            </button>
+            <button
+                class="fix"
+                aria-label=format!("Fix: {}", note.text)
+                disabled=app.busy
+                on:click=move |_| app.fix(&note)
+            >
+                "Fix"
+            </button>
+        </li>
+    }
+    .into_any()
 }
