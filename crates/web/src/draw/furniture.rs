@@ -56,6 +56,40 @@ pub fn default_tone(kind: Kind, piece: u32) -> u8 {
     Scatter::new(piece * 31 + kind as u32 + 7).pick(family(kind))
 }
 
+/// Colours that go together, as one tone for each group of pieces.
+pub struct Theme {
+    pub name: &'static str,
+    sofa: u8,
+    chairs: u8,
+    bed: u8,
+    wood: u8,
+    rug: u8,
+    pots: u8,
+    lamps: u8,
+}
+
+impl Theme {
+    pub const ALL: [Self; 5] = [
+        Self { name: "Sage", sofa: 0, chairs: 5, bed: 1, wood: 0, rug: 3, pots: 1, lamps: 0 },
+        Self { name: "Coast", sofa: 1, chairs: 2, bed: 0, wood: 2, rug: 1, pots: 2, lamps: 2 },
+        Self { name: "Clay", sofa: 3, chairs: 2, bed: 2, wood: 1, rug: 0, pots: 0, lamps: 3 },
+        Self { name: "Sand", sofa: 2, chairs: 0, bed: 5, wood: 0, rug: 2, pots: 5, lamps: 1 },
+        Self { name: "Slate", sofa: 4, chairs: 1, bed: 4, wood: 4, rug: 5, pots: 4, lamps: 4 },
+    ];
+
+    pub const fn tone(&self, kind: Kind) -> u8 {
+        match kind {
+            Kind::Sofa | Kind::Sectional => self.sofa,
+            Kind::Armchair | Kind::OfficeChair | Kind::DiningChair | Kind::Bench => self.chairs,
+            Kind::Bed => self.bed,
+            Kind::Rug => self.rug,
+            Kind::Plant => self.pots,
+            Kind::Lamp => self.lamps,
+            _ => self.wood,
+        }
+    }
+}
+
 pub fn swatch(kind: Kind, tone: u8) -> String {
     let t = (tone % TONES) as usize;
     Color(match kind {

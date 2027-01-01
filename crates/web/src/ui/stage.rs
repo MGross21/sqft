@@ -509,6 +509,7 @@ pub(super) fn Stage() -> impl IntoView {
                 </Show>
                 <g inner_html=plan></g>
                 <Show when=move || !app.editing.get()>
+                    <Names stage/>
                     <Pieces stage/>
                     <Gaps stage/>
                 </Show>
@@ -631,6 +632,57 @@ fn Piece(stage: Stage, dressed: Dressed) -> impl IntoView {
                 <g class="tape">{tape()}</g>
             </Show>
         </g>
+    }
+}
+
+/// Small room names wherever the furniture leaves space for them.
+#[component]
+fn Names(stage: Stage) -> impl IntoView {
+    let app = stage.app;
+    let names = Memo::new(move |old: Option<&Vec<(String, Point)>>| {
+        if let (true, Some(old)) = (stage.dragging.get(), old) {
+            return old.clone();
+        }
+        let scale = stage.view().scale;
+        let Some(live) = app.live.get() else { return Vec::new() };
+        let furniture = app.items.with(|items| {
+            let of = |p: &sqft_engine::Placement| {
+                let item = items.iter().find(|i| i.id == p.item)?;
+                Some(item.bounds(p.center, p.turn, p.tilted))
+            };
+            live.placements.iter().filter_map(of).collect::<Vec<_>>()
+        });
+        app.plan.with(|plan| {
+            let doors = plan.openings.iter().filter(|o| o.kind == OpeningKind::Door);
+            let swings = doors.map(|o| {
+                let way = (o.b - o.a).turned(if o.swings_right { 1 } else { 3 });
+                Rect::around([o.a, o.b, o.a + way, o.b + way])
+            });
+            let taken: Vec<Rect> = furniture
+                .iter()
+                .chain(&plan.blocked)
+                .copied()
+                .chain(swings)
+                .map(|r| r.grown(3.0 * scale))
+                .collect();
+            let place = |(room, name): (&sqft_engine::Room, String)| {
+                let wide = name.chars().count() as f32 * 7.0 + 4.0;
+                let at = draw::free_spot(room, &taken, (wide * scale, 15.0 * scale))?;
+                (room.kind != RoomKind::Other).then_some((name, at))
+            };
+            plan.rooms.iter().zip(app.room_names()).filter_map(place).collect()
+        })
+    });
+    move || {
+        let scale = stage.view().scale;
+        let text = |(name, at): (String, Point)| {
+            view! {
+                <text x=at.x y=at.y + 4.3 * scale font-size=12.5 * scale>
+                    {name}
+                </text>
+            }
+        };
+        view! { <g class="names">{names.get().into_iter().map(text).collect_view()}</g> }
     }
 }
 

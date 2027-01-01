@@ -1,9 +1,51 @@
 use super::parts::{Icon, icon};
 use crate::{draw, export, state::app, ui::stage::show_plan};
 use leptos::{html, prelude::*};
-use sqft_engine::layout::{Note, Score};
+use sqft_engine::{
+    Kind, Layout,
+    layout::{Note, Score},
+};
 
 type Part = fn(&Score) -> f32;
+
+/// Says what sets each layout apart. `rooms` names the room of a piece of some kind in a layout.
+fn titles(layouts: &[Layout], rooms: impl Fn(&Layout, Kind) -> Option<String>) -> Vec<String> {
+    let mut titles: Vec<String> = (0..layouts.len())
+        .map(|i| if i == 0 { "Top pick".into() } else { String::new() })
+        .collect();
+    let Some(top) = layouts.first() else { return titles };
+    let strengths: [(_, Part); 2] = [("Most open", |s| s.openness), ("Comfiest", |s| s.comfort)];
+    for (title, of) in strengths {
+        let most = (0..layouts.len())
+            .max_by(|&a, &b| of(&layouts[a].score).total_cmp(&of(&layouts[b].score)));
+        if let Some(i) = most
+            && titles[i].is_empty()
+            && of(&layouts[i].score) > of(&top.score) + 0.01
+        {
+            titles[i] = title.into();
+        }
+    }
+    for i in 1..layouts.len() {
+        let moved = || {
+            let kinds = [
+                (Kind::Desk, "Desk"),
+                (Kind::Bed, "Bed"),
+                (Kind::Sofa, "Sofa"),
+                (Kind::DiningTable, "Dining"),
+            ];
+            kinds.into_iter().find_map(|(kind, name)| {
+                let room = rooms(&layouts[i], kind)?;
+                let title = format!("{name} in {}", room.to_lowercase());
+                (Some(&room) != rooms(top, kind).as_ref() && !titles.contains(&title))
+                    .then_some(title)
+            })
+        };
+        if titles[i].is_empty() {
+            titles[i] = moved().unwrap_or_else(|| format!("Option {}", i + 1));
+        }
+    }
+    titles
+}
 
 fn verdict(score: f32) -> &'static str {
     match score {
@@ -46,11 +88,19 @@ pub(super) fn Strip() -> impl IntoView {
             <div class="strip" node_ref=strip role="group" aria-label="Layouts, best first">
                 {move || {
                     let items = app.dressed.get();
-                    app.layouts
-                        .get()
+                    let names = app.room_names();
+                    let layouts = app.layouts.get();
+                    let room = |l: &Layout, kind: Kind| {
+                        let id = items.iter().find(|d| d.item.kind == kind)?.item.id;
+                        let at = l.placements.iter().find(|p| p.item == id)?.center;
+                        names.get(app.plan.with(|plan| plan.room_at(at))?).cloned()
+                    };
+                    let titles = titles(&layouts, room);
+                    layouts
                         .into_iter()
+                        .zip(titles)
                         .enumerate()
-                        .map(|(i, l)| {
+                        .map(|(i, (l, title))| {
                             let inner = format!(
                                 r##"<use href="#base"/>{}"##,
                                 draw::arrangement(&items, &l),
@@ -59,12 +109,13 @@ pub(super) fn Strip() -> impl IntoView {
                             view! {
                                 <button
                                     class="thumb"
-                                    aria-label=format!("Layout {}, score {score}", i + 1)
+                                    title=title.clone()
+                                    aria-label=format!("{title}, score {score}")
                                     aria-current=move || (app.chosen.get() == i).to_string()
                                     on:click=move |_| app.choose(i)
                                 >
                                     <svg viewBox=frame aria-hidden="true" inner_html=inner></svg>
-                                    <span>{score.to_string()}</span>
+                                    <span>{title.clone()}</span>
                                 </button>
                             }
                         })
@@ -109,30 +160,33 @@ pub(super) fn Report() -> impl IntoView {
                 <b>{move || app.units.get().area(score.get().open_area)}</b>
                 {move || format!(" of room to move, {}% of the floor", share())}
             </p>
-            <dl class="meters">
-                {meters
-                    .map(|(name, of)| {
-                        let part = move || (of(&score.get()).clamp(0.0, 1.0) * 100.0).round();
-                        view! {
-                            <div>
-                                <dt>{name}</dt>
-                                <dd>
-                                    <div
-                                        class="tape-bar"
-                                        role="meter"
-                                        aria-label=name
-                                        aria-valuemin="0"
-                                        aria-valuemax="100"
-                                        aria-valuenow=move || part().to_string()
-                                    >
-                                        <i style:width=move || format!("{}%", part())></i>
-                                    </div>
-                                </dd>
-                            </div>
-                        }
-                    })
-                    .collect_view()}
-            </dl>
+            <details class="details">
+                <summary>"Score details"</summary>
+                <dl class="meters">
+                    {meters
+                        .map(|(name, of)| {
+                            let part = move || (of(&score.get()).clamp(0.0, 1.0) * 100.0).round();
+                            view! {
+                                <div>
+                                    <dt>{name}</dt>
+                                    <dd>
+                                        <div
+                                            class="tape-bar"
+                                            role="meter"
+                                            aria-label=name
+                                            aria-valuemin="0"
+                                            aria-valuemax="100"
+                                            aria-valuenow=move || part().to_string()
+                                        >
+                                            <i style:width=move || format!("{}%", part())></i>
+                                        </div>
+                                    </dd>
+                                </div>
+                            }
+                        })
+                        .collect_view()}
+                </dl>
+            </details>
             {move || {
                 let notes = score.get().notes;
                 (!notes.is_empty())
@@ -202,4 +256,31 @@ fn Remedy(note: Note) -> impl IntoView {
         </li>
     }
     .into_any()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_layout_gets_its_own_title() {
+        let layout = |openness: f32, comfort: f32| Layout {
+            score: Score { openness, comfort, ..Score::default() },
+            ..Layout::default()
+        };
+        let layouts = [
+            layout(0.5, 0.5),
+            layout(0.5, 0.4),
+            layout(0.7, 0.5),
+            layout(0.5, 0.5),
+            layout(0.4, 0.4),
+        ];
+        let desk = |l: &Layout, kind: Kind| {
+            (kind == Kind::Desk)
+                .then(|| if l.score.comfort < 0.45 { "Bedroom" } else { "Office" }.to_owned())
+        };
+        let expected = ["Top pick", "Desk in bedroom", "Most open", "Option 4", "Option 5"];
+        assert_eq!(titles(&layouts, desk), expected);
+        assert!(titles(&[], desk).is_empty());
+    }
 }

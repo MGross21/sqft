@@ -1,6 +1,6 @@
 use crate::{
     data::{self, Home, Piece},
-    draw::Dressed,
+    draw::{Dressed, Theme},
     edit::Tool,
     engine::{Gap, Judge, Problem},
     protocol::Found,
@@ -792,6 +792,15 @@ impl App {
         self.pieces.update(|all| {
             if let Some(p) = all.iter_mut().find(|p| p.item.id == id) {
                 change(p);
+            }
+        });
+    }
+
+    pub fn dress(self, theme: &Theme) {
+        self.remember(Step::Alone);
+        self.pieces.update(|all| {
+            for p in all {
+                p.tone = Some(theme.tone(p.item.kind));
             }
         });
     }

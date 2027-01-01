@@ -151,6 +151,8 @@ fn Workspace() -> impl IntoView {
     let arranged = Memo::new(move |_| app.layouts.with(|l| !l.is_empty()));
     let solid = Memo::new(move |_| app.solid.get() && arranged.get() && !app.editing.get());
     let view = preview::View::new();
+    // On a phone the report and the furniture take turns.
+    let listing = RwSignal::new(false);
     let waiting = move || {
         app.live.with(|l| {
             l.as_ref().is_some_and(|l| {
@@ -183,7 +185,21 @@ fn Workspace() -> impl IntoView {
                     <results::Strip/>
                 </Show>
             </section>
-            <aside class="side">
+            <aside class="side" class:on-furniture=listing>
+                <div class="tabs switch" role="group" aria-label="Show">
+                    {[(false, "Layout"), (true, "Furniture")]
+                        .map(|(on, label)| {
+                            view! {
+                                <button
+                                    aria-pressed=move || (listing.get() == on).to_string()
+                                    on:click=move |_| listing.set(on)
+                                >
+                                    {label}
+                                </button>
+                            }
+                        })
+                        .collect_view()}
+                </div>
                 <Show
                     when=move || app.editing.get()
                     fallback=move || {

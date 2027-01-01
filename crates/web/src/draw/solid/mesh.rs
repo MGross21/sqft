@@ -139,6 +139,19 @@ impl Mesh {
         }
     }
 
+    /// A level shape without bulges or dents, painted onto whatever lies just below `y`.
+    pub(super) fn paint(&mut self, color: Color, y: f32, outline: &[[f32; 2]]) {
+        let first = self.positions.len() as u32;
+        for &[x, z] in outline {
+            self.positions.push([x, y, z]);
+            self.normals.push([0.0, 1.0, 0.0]);
+            self.colors.push(linear(color));
+        }
+        for i in 2..outline.len() as u32 {
+            self.triangle([first, first + i - 1, first + i]);
+        }
+    }
+
     /// Placed by the middle of its underside.
     pub(super) fn block(&mut self, color: Color, [x, y, z]: Vector, size: Vector, round: f32) {
         self.slab(color, &Pose::at([x, y + size[1] / 2.0, z]), size, round);
