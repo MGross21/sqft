@@ -17,7 +17,7 @@ use sqft_engine::{Item, Kind};
 const LONGEST_PHOTO: u32 = 1600;
 
 #[component]
-fn Modal(which: Dialog, title: &'static str, children: ChildrenFn) -> impl IntoView {
+pub(super) fn Modal(which: Dialog, title: &'static str, children: ChildrenFn) -> impl IntoView {
     let app = app();
     let node = NodeRef::<html::Dialog>::new();
     let children = StoredValue::new(children);

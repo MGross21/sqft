@@ -1,6 +1,7 @@
 #![expect(unreachable_pub, reason = "`#[component]` makes its props public")]
 
 mod add;
+mod compare;
 mod parts;
 mod plan_tools;
 mod preview;
@@ -40,6 +41,7 @@ pub fn Page() -> impl IntoView {
         </Show>
         <add::AddDialog/>
         <add::PhotoDialog/>
+        <compare::CompareDialog/>
         <Removed/>
     }
 }

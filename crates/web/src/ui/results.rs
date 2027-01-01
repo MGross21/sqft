@@ -1,5 +1,9 @@
 use super::parts::{Icon, icon};
-use crate::{draw, export, state::app, ui::stage::show_plan};
+use crate::{
+    draw, export,
+    state::{App, app},
+    ui::stage::show_plan,
+};
 use leptos::{html, prelude::*};
 use sqft_engine::{
     Kind, Layout,
@@ -57,14 +61,38 @@ fn verdict(score: f32) -> &'static str {
     }
 }
 
+/// The layouts with their titles.
+pub(super) fn looks(app: App) -> Vec<(Layout, String)> {
+    let names = app.room_names();
+    let layouts = app.layouts.get();
+    let room = |l: &Layout, kind: Kind| {
+        let id = app.items.with(|all| all.iter().find(|i| i.kind == kind).map(|i| i.id))?;
+        let at = l.placements.iter().find(|p| p.item == id)?.center;
+        names.get(app.plan.with(|plan| plan.room_at(at))?).cloned()
+    };
+    let titles = titles(&layouts, room);
+    layouts.into_iter().zip(titles).collect()
+}
+
+/// For a picture that is filled by `drawn`.
+pub(super) fn sheet(app: App) -> Memo<String> {
+    Memo::new(move |_| {
+        let b = app.plan.with(super::stage::plan_box).grown(12.0);
+        format!("{} {} {} {}", b.min.x, b.min.y, b.width(), b.height())
+    })
+}
+
+/// Uses the plan that `Strip` keeps in the page.
+pub(super) fn drawn(app: App, layout: &Layout) -> String {
+    let furniture = app.dressed.with(|items| draw::arrangement(items, layout));
+    format!(r##"<use href="#base"/>{furniture}"##)
+}
+
 #[component]
 pub(super) fn Strip() -> impl IntoView {
     let app = app();
     let strip = NodeRef::<html::Div>::new();
-    let frame = Memo::new(move |_| {
-        let b = app.plan.with(super::stage::plan_box).grown(12.0);
-        format!("{} {} {} {}", b.min.x, b.min.y, b.width(), b.height())
-    });
+    let frame = sheet(app);
     let base = Memo::new(move |_| app.plan.with(draw::plan));
     Effect::new(move |_| {
         let at = app.chosen.get();
@@ -87,24 +115,11 @@ pub(super) fn Strip() -> impl IntoView {
             </button>
             <div class="strip" node_ref=strip role="group" aria-label="Layouts, best first">
                 {move || {
-                    let items = app.dressed.get();
-                    let names = app.room_names();
-                    let layouts = app.layouts.get();
-                    let room = |l: &Layout, kind: Kind| {
-                        let id = items.iter().find(|d| d.item.kind == kind)?.item.id;
-                        let at = l.placements.iter().find(|p| p.item == id)?.center;
-                        names.get(app.plan.with(|plan| plan.room_at(at))?).cloned()
-                    };
-                    let titles = titles(&layouts, room);
-                    layouts
+                    looks(app)
                         .into_iter()
-                        .zip(titles)
                         .enumerate()
                         .map(|(i, (l, title))| {
-                            let inner = format!(
-                                r##"<use href="#base"/>{}"##,
-                                draw::arrangement(&items, &l),
-                            );
+                            let inner = drawn(app, &l);
                             let score = l.score.total.round();
                             view! {
                                 <button

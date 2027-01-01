@@ -27,6 +27,7 @@ pub enum Seeing {
 pub enum Dialog {
     Add,
     Photo,
+    Compare,
 }
 
 /// Everything undo brings back.

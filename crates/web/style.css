@@ -251,6 +251,7 @@ button:disabled { cursor: default; }
 .view-bar .switch { margin: 0; }
 .view-bar .switch button { padding: 0 12px; }
 .adjust { min-height: 36px; margin-left: auto; }
+.contrast { min-height: 36px; }
 .steps { display: flex; order: 1; margin-left: auto; }
 .adjust ~ .steps { margin-left: 0; }
 .steps .round { height: 36px; }
@@ -402,6 +403,7 @@ input[aria-invalid="true"] { border-color: var(--wrong) !important; box-shadow: 
 .theme i + i { margin-left: -6px; }
 
 /* Dialogs */
+dialog:has(.compare) { width: min(1080px, calc(100vw - 32px)); }
 dialog { width: min(820px, calc(100vw - 32px)); max-height: min(86dvh, 860px); padding: 0; border: 0; border-radius: 12px; background: var(--panel); color: var(--ink); box-shadow: var(--lift); }
 dialog::backdrop { background: rgb(20 32 40 / 0.5); }
 dialog[open] { display: flex; }
@@ -426,6 +428,18 @@ dialog[open] { display: flex; }
 .suggestion { display: grid; grid-template-columns: auto 110px minmax(0, 1fr); gap: 14px; align-items: start; padding: 14px 0; border-top: 1px solid var(--rule); }
 .suggestion .drawing { width: 110px; height: 110px; }
 .suggestion .editor { padding: 0; }
+
+.compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; padding-bottom: 24px; }
+.option { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.option header { display: flex; align-items: center; justify-content: space-between; }
+.option h3 { text-align: center; }
+.option svg:not(.icon) { width: 100%; height: auto; max-height: 42dvh; }
+.option dl { display: grid; gap: 4px; }
+.option dl div { display: flex; justify-content: space-between; gap: 8px; }
+.option dt { color: var(--soft); }
+.option dd { font-weight: 650; white-space: nowrap; }
+.option .notes { flex: 1; align-content: start; margin: 0; }
+.option .main { padding: 0 10px; }
 
 .toast-spot { position: fixed; left: 50%; bottom: 88px; transform: translateX(-50%); z-index: 6; }
 .toast + .toast { margin-top: 8px; }
@@ -492,9 +506,10 @@ dialog[open] { display: flex; }
   .tools .apart { margin-left: 0; }
   .tools button { min-width: 58px; }
   .original.large { inset: 64px 12px 12px; }
-  dialog { width: 100vw; max-width: none; max-height: 92dvh; margin: auto 0 0; border-radius: 14px 14px 0 0; }
+  dialog, dialog:has(.compare) { width: 100vw; max-width: none; max-height: 92dvh; margin: auto 0 0; border-radius: 14px 14px 0 0; }
   .sheet-body { padding: 0 16px; }
   .sheet-foot { margin: 12px -16px 0; padding: 12px 16px; }
+  .compare { gap: 12px; }
   .kinds { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; }
   .kind { padding: 10px 4px; }
   .kind .drawing { width: 84px; height: 84px; }
