@@ -1,5 +1,5 @@
 //! The one place that touches the solver and the readers.
-pub use sqft_engine::solve::{Gap, Judge, Problem, Solver, difference, pick_varied};
+pub use sqft_engine::solve::{Gap, Judge, Problem, Solver, Wants, difference, pick_varied};
 
 use crate::protocol::{Found, FromVision};
 use image::RgbImage;

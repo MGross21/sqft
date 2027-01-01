@@ -33,7 +33,7 @@ pub struct Solver {
 
 impl Solver {
     pub fn new(problem: &Problem, seed: u64) -> Self {
-        let judge = Judge::new(&problem.plan, &problem.items);
+        let judge = Judge::of(problem);
         let mut fixed: Bodies = vec![None; problem.items.len()];
         for p in &problem.pinned {
             if let Some(i) = problem.items.iter().position(|i| i.id == p.item) {

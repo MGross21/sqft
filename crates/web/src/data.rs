@@ -1,4 +1,7 @@
-use crate::draw::{Dressed, default_tone};
+use crate::{
+    draw::{Dressed, default_tone},
+    engine::Wants,
+};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use sqft_engine::{Item, Kind, Layout, Placement, Plan, Point};
 use std::collections::BTreeMap;
@@ -58,6 +61,8 @@ pub struct Home {
     /// By item id.
     #[serde(default)]
     pub pinned: BTreeMap<u32, Placement>,
+    #[serde(default)]
+    pub wants: Wants,
     #[serde(default)]
     pub layouts: Vec<Layout>,
     /// Milliseconds since 1970.

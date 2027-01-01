@@ -393,7 +393,11 @@ input[aria-invalid="true"] { border-color: var(--wrong) !important; box-shadow: 
 .swatches button { width: 32px; height: 32px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--ink) 30%, transparent); }
 .swatches [aria-pressed="true"] { outline: 2.5px solid var(--tape-deep); outline-offset: 2px; }
 
-.themes { margin-top: 20px; }
+.themes, .matters { margin-top: 24px; }
+.wish { display: flex; gap: 12px; margin-top: 6px; padding: 5px 0; cursor: pointer; }
+.wish input { flex: none; width: 20px; height: 20px; margin: 2px 0 0; padding: 0; accent-color: var(--tape-deep); }
+.wish > span { display: grid; }
+.wish span span { color: var(--soft); font-size: 0.9375rem; }
 .themes > div { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
 .theme { display: grid; justify-items: center; gap: 5px; padding: 8px 6px 5px; border-radius: 8px; font-size: 0.875rem; font-weight: 550; }
 .theme:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
@@ -529,7 +533,7 @@ dialog[open] { display: flex; }
 @media print {
   @page { margin: 12mm; }
   body { background: #fff; }
-  .gap, .top .switch, .top .round, .edit, .strip-row, .act, .zoom, .piece-menu, .shelf-head .row, .report .row, .fix, .outline, .toast-spot, .details, .tabs, .themes, .editor { display: none !important; }
+  .gap, .top .switch, .top .round, .edit, .strip-row, .act, .zoom, .piece-menu, .shelf-head .row, .report .row, .fix, .outline, .toast-spot, .details, .tabs, .themes, .matters, .editor { display: none !important; }
   .workspace { display: block; height: auto; }
   .stage-area, .viewport { display: block; }
   .view-bar, .solid-view { display: none !important; }

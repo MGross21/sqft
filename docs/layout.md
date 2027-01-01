@@ -18,6 +18,8 @@ The cost follows the interior-design guidelines formalised by Merrell et al. and
 | Balance | Visual weight spread across each room |
 | Outlook | A bed that sees the door without pointing at it, no window straight behind or in front of a TV or behind a desk chair, no tall piece or sofa back in front of the entrance |
 
+The owner can shift these. "Wide paths" widens the 24 in gap of Flow to 36 in, "Open floor" makes Openness count 2.5 times as much, and "Quiet desk" keeps the desk out of living and dining rooms and triples the weight of glare on its screen. On the three test homes, six seeds each, wide paths took pieces and doors without a 36 in path from 50 to 0.
+
 Outlook has small weights, so it only settles a choice between layouts that are otherwise alike. When it was added, on the 96 apartments below solved with two seeds each, beds in line with the door went from 18 to 0 and TVs with likely glare from 19 to 6, while average walkway, comfort, balance and openness scores each moved by less than 0.1 points out of 100.
 
 Since the furniture always covers the same floor, "more space" can only mean more usable space. Openness therefore measures the largest connected area a person can walk, not the total floor minus the furniture.

@@ -21,11 +21,24 @@ pub struct Problem {
     /// These stay exactly where they are.
     #[serde(default)]
     pub pinned: Vec<Placement>,
+    #[serde(default)]
+    pub wants: Wants,
+}
+
+/// What matters more than usual to the people who live here.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Wants {
+    /// Paths a wheelchair can use, to every door and piece.
+    pub wide_paths: bool,
+    pub open_floor: bool,
+    /// The desk away from living areas, with no window glaring on its screen.
+    pub quiet_desk: bool,
 }
 
 /// Scores one arrangement. For repeated scoring of the same problem keep a [`Judge`].
 pub fn evaluate(problem: &Problem, placements: &[Placement]) -> Layout {
-    Judge::new(&problem.plan, &problem.items).evaluate(placements)
+    Judge::of(problem).evaluate(placements)
 }
 
 /// The best layouts that also differ visibly from each other, best first.
