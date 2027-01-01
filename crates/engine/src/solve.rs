@@ -1,4 +1,5 @@
 mod field;
+mod gaps;
 mod judge;
 mod outlook;
 mod reach;
@@ -8,6 +9,7 @@ mod search;
 use crate::item::Item;
 use crate::layout::{Layout, Placement};
 use crate::plan::Plan;
+pub use gaps::Gap;
 pub use judge::Judge;
 pub use search::Solver;
 use serde::{Deserialize, Serialize};

@@ -2,7 +2,7 @@
 
 use sqft_engine::geometry::pt;
 use sqft_engine::solve::{Judge, Problem, Solver, evaluate, pick_varied};
-use sqft_engine::{Item, Kind, Layout, OpeningKind, Placement, Plan, Point, Rect, RoomKind};
+use sqft_engine::{Item, Kind, Layout, OpeningKind, Placement, Plan, Point, Rect, RoomKind, Wall};
 
 fn home(name: &str) -> Problem {
     let path = format!("{}/tests/homes/{name}.json", env!("CARGO_MANIFEST_DIR"));
@@ -297,4 +297,28 @@ fn a_tv_nobody_can_see_costs_more_than_any_preference() {
         judge.terms(&[tv, sofa]).iter().find(|t| t.0 == "Grouping").unwrap().1
     };
     assert!(grouping(0) - grouping(2) > 10.0);
+}
+
+#[test]
+fn gaps_measure_to_the_nearest_wall_or_piece() {
+    let mut plan = Plan::default();
+    let corners = [pt(0.0, 0.0), pt(500.0, 0.0), pt(500.0, 400.0), pt(0.0, 400.0)];
+    for i in 0..4 {
+        plan.walls.push(Wall { a: corners[i], b: corners[(i + 1) % 4], thickness: 10.0 });
+    }
+    plan.find_rooms();
+    let items = [Item::new(1, Kind::Dresser), Item::new(2, Kind::Bookshelf)];
+    let judge = Judge::new(&plan, &items);
+    let (dresser, shelf) = (&items[0], &items[1]);
+    let at = |item, x, y, turn| Placement { item, center: pt(x, y), turn, tilted: false };
+    let back = 5.0 + dresser.depth / 2.0;
+    let gaps = |y| judge.gaps(&[at(1, 200.0, back, 0), at(2, 200.0, y, 2)], 1);
+    let ahead = |y| gaps(y).into_iter().find(|g| g.to.y > g.from.y + 1.0).unwrap();
+
+    assert_eq!(gaps(300.0).len(), 3, "the back touches the wall");
+    let free = 300.0 - shelf.depth / 2.0 - 5.0 - dresser.depth;
+    assert!((ahead(300.0).length() - free).abs() < 0.1);
+    assert!(!ahead(300.0).tight && ahead(120.0).tight);
+    let left = gaps(300.0).into_iter().find(|g| g.to.x < g.from.x - 1.0).unwrap();
+    assert!((left.length() - (195.0 - dresser.width / 2.0)).abs() < 3.0);
 }

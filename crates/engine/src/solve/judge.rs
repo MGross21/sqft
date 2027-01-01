@@ -17,7 +17,7 @@ pub struct Judge {
     zones: Vec<Vec<Zone>>,
     /// `anchored[i][j]`: item `i` groups around item `j`.
     anchored: Vec<Vec<bool>>,
-    companions: Vec<Vec<bool>>,
+    pub(super) companions: Vec<Vec<bool>>,
     coffee_table: bool,
     bedrooms: usize,
     main_rooms: Vec<usize>,
@@ -658,7 +658,7 @@ impl Judge {
         self.layout(&self.bodies(placements))
     }
 
-    fn bodies(&self, placements: &[Placement]) -> Bodies {
+    pub(super) fn bodies(&self, placements: &[Placement]) -> Bodies {
         let mut bodies: Bodies = vec![None; self.items.len()];
         for p in placements {
             if let Some(i) = self.items.iter().position(|i| i.id == p.item) {

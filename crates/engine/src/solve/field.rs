@@ -34,6 +34,7 @@ pub struct Field {
     stoves: Sums,
     hall_openings: Vec<Rect>,
     door_sides: Vec<(Rect, usize)>,
+    pub built_ins: Vec<Rect>,
     pub rooms: Vec<RoomInfo>,
     /// A point on each side of every doorway.
     pub portals: Vec<Point>,
@@ -252,6 +253,7 @@ impl Field {
             stoves: Sums::new(w, h, by_stove),
             hall_openings,
             door_sides,
+            built_ins: plan.blocked.clone(),
             origin,
             w,
             h,

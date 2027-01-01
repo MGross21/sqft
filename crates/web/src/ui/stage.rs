@@ -2,6 +2,7 @@ use super::parts::{Icon, icon};
 use crate::{
     draw::{self, Dressed},
     edit::{self, Hit, Tool},
+    engine::Gap,
     state::{App, Step, app},
 };
 use leptos::{ev, html, prelude::*};
@@ -484,6 +485,7 @@ pub(super) fn Stage() -> impl IntoView {
                 <g inner_html=plan></g>
                 <Show when=move || !app.editing.get()>
                     <Pieces stage/>
+                    <Gaps stage/>
                 </Show>
                 <Show when=labelled>
                     <Labels stage/>
@@ -604,6 +606,53 @@ fn Piece(stage: Stage, dressed: Dressed) -> impl IntoView {
                 <g class="tape">{tape()}</g>
             </Show>
         </g>
+    }
+}
+
+/// How far the selected piece is from what surrounds it.
+#[component]
+fn Gaps(stage: Stage) -> impl IntoView {
+    let app = stage.app;
+    let gap = move |g: Gap| {
+        let scale = stage.view().scale;
+        let text = app.units.get().size(g.length());
+        let (from, to) = (g.from, g.to);
+        let tick = (to - from).unit().turned(1) * (4.0 * scale);
+        let end = |p: Point| {
+            let (a, b) = (p + tick, p - tick);
+            format!("M{} {}L{} {}", a.x, a.y, b.x, b.y)
+        };
+        let (wide, high) = ((text.chars().count() as f32 * 7.2 + 8.0) * scale, 19.0 * scale);
+        let level = (to.y - from.y).abs() < 0.1;
+        let room = if level { wide } else { high } + 8.0 * scale;
+        let aside = match (g.length() < room, level) {
+            (false, _) => pt(0.0, 0.0),
+            (true, true) => pt(0.0, high * 0.5 + 6.0 * scale),
+            (true, false) => pt(wide * 0.5 + 6.0 * scale, 0.0),
+        };
+        let at = (from + to) * 0.5 + aside;
+        view! {
+            <g class="gap" class:tight=g.tight>
+                <path
+                    stroke-width=1.5 * scale
+                    d=format!("M{} {}L{} {}{}{}", from.x, from.y, to.x, to.y, end(from), end(to))
+                ></path>
+                <rect
+                    x=at.x - wide / 2.0
+                    y=at.y - high / 2.0
+                    width=wide
+                    height=high
+                    rx=4.0 * scale
+                ></rect>
+                <text x=at.x y=at.y + 4.4 * scale font-size=12.5 * scale>
+                    {text}
+                </text>
+            </g>
+        }
+    };
+    move || {
+        let id = app.selected.get()?;
+        Some(app.gaps(id).into_iter().map(gap).collect_view())
     }
 }
 

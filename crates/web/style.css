@@ -219,6 +219,12 @@ button:disabled { cursor: default; }
 .piece.away { opacity: 0; pointer-events: none; }
 .piece .outline { fill: none; stroke: var(--tape); }
 .piece:focus-visible .outline { stroke: var(--tape-deep); }
+.gap { pointer-events: none; }
+.gap path { stroke: var(--tape-deep); fill: none; }
+.gap rect { fill: var(--raised); }
+.sheet-svg .gap text { fill: var(--tape-deep); font-weight: 650; }
+.gap.tight path { stroke: var(--wrong); }
+.sheet-svg .gap.tight text { fill: var(--wrong); }
 .tape path { fill: var(--tape); fill-opacity: 0.88; stroke: none; }
 .piece-menu {
   position: absolute;
@@ -476,7 +482,7 @@ dialog[open] { display: flex; }
 @media print {
   @page { margin: 12mm; }
   body { background: #fff; }
-  .top .switch, .top .round, .edit, .strip-row, .act, .zoom, .piece-menu, .shelf-head .row, .report .row, .outline, .toast-spot, .meters, .editor { display: none !important; }
+  .gap, .top .switch, .top .round, .edit, .strip-row, .act, .zoom, .piece-menu, .shelf-head .row, .report .row, .outline, .toast-spot, .meters, .editor { display: none !important; }
   .workspace { display: block; height: auto; }
   .stage-area, .viewport { display: block; }
   .view-bar, .solid-view { display: none !important; }
