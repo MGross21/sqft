@@ -9,7 +9,7 @@ The cost follows the interior-design guidelines formalised by Merrell et al. and
 | Term | Rule |
 | --- | --- |
 | Clearance | 30 to 38 in to open drawers and use a desk, 24 in beside a bed, 30 to 36 in around a dining table, 36 in in front of kitchen counters |
-| Grouping | Coffee table 16 in from the sofa, nightstands at the headboard, chairs at their table, rug centred under the coffee table. The TV faces the seating from 1.1 to 2.4 times the stand's width with nothing in between, and armchairs turn towards it, at 45 degrees where that helps |
+| Grouping | Coffee table 16 in from the sofa, nightstands at the headboard, chairs at their table, rug centred under the coffee table. The TV faces the seating from 1.1 to 2.4 times the stand's width with nothing in between, which outweighs every other preference, and armchairs turn towards it, at 45 degrees where that helps |
 | Position | Backs to a real wall rather than an open passage, no awkward slivers, beds and sofas centred, desks and plants near windows, tall pieces away from them |
 | Rooms | Beds in bedrooms, dining near the kitchen, nothing in bathrooms or closets |
 | Off limits | Nothing across an opening to a hall, no sofa or bed right beside a door, no bed within 1 m of the stove or counter. Each costs more than any preference but less than leaving a main piece out, so a home too small for it still gets furnished |
@@ -30,7 +30,7 @@ Since the furniture always covers the same floor, "more space" can only mean mor
 - The acceptance threshold is drawn before scoring, so most bad moves are rejected before the expensive terms are computed, without changing the outcome.
 - Moves know the domain: slide to a wall, sit beside a partner, carry a whole group along, swap two pieces, evict and rehome whatever is in the way.
 
-Each annealing cycle ends in one finished layout. The browser runs one solver per core with different seeds, then picks layouts that score well and differ visibly from each other.
+Each annealing cycle ends in one finished layout. The browser runs one solver per core with different seeds until the best score has stopped rising for 1.5 seconds, for 10 seconds at most, then picks layouts that score well and differ visibly from each other.
 
 ## Results
 

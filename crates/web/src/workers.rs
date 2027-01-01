@@ -12,8 +12,14 @@ use wasm_bindgen::prelude::*;
 use web_sys::{MessageEvent, Worker};
 
 const VARIATIONS: usize = 6;
-const SEARCH_MS: u64 = 5_000;
-const REFRESH_MS: u64 = 600;
+const REFRESH_MS: u64 = 500;
+const SHORTEST_MS: f64 = 2_000.0;
+const LONGEST_MS: f64 = 10_000.0;
+/// The search ends once the best score has not risen for this long.
+const QUIET_MS: f64 = 1_500.0;
+const RISE: f32 = 0.25;
+/// Enough finished layouts to pick different ones from.
+const PLENTY: usize = 3 * VARIATIONS;
 
 #[derive(Default)]
 struct Queue {
@@ -77,6 +83,9 @@ pub struct Pool {
     found: Vec<Vec<Layout>>,
     lost: usize,
     run: u32,
+    started: f64,
+    best: f32,
+    rose: f64,
 }
 
 pub fn start(app: App) {
@@ -98,6 +107,8 @@ pub fn start(app: App) {
                 .collect();
         }
         pool.run += 1;
+        pool.started = js_sys::Date::now();
+        (pool.best, pool.rose) = (f32::MIN, pool.started);
         pool.found = vec![Vec::new(); pool.hands.len()];
         for (i, hand) in pool.hands.iter().enumerate() {
             hand.tell(&ToSolver::Start {
@@ -111,26 +122,37 @@ pub fn start(app: App) {
     app.busy.set(true);
     app.chosen.set(0);
     let run = app.pool.with_value(|p| p.run);
-    for beat in 1..=SEARCH_MS / REFRESH_MS {
-        set_timeout(move || refresh(app, run), Duration::from_millis(beat * REFRESH_MS));
-    }
-    finish_later(app, run, SEARCH_MS);
+    follow(app, run);
 }
 
-fn finish_later(app: App, run: u32, after: u64) {
-    let finish = move || {
-        let (current, empty) =
-            app.pool.with_value(|p| (p.run == run, p.found.iter().all(Vec::is_empty)));
-        if !current || !app.busy.get_untracked() {
+fn follow(app: App, run: u32) {
+    let look = move || {
+        if !app.pool.with_value(|p| p.run == run) || !app.busy.get_untracked() {
             return;
         }
-        if empty {
-            return finish_later(app, run, 500);
-        }
         refresh(app, run);
-        stop(app);
+        if app.pool.try_update_value(Pool::settled) == Some(true) {
+            stop(app);
+        } else {
+            follow(app, run);
+        }
     };
-    set_timeout(finish, Duration::from_millis(after));
+    set_timeout(look, Duration::from_millis(REFRESH_MS));
+}
+
+impl Pool {
+    fn settled(&mut self) -> bool {
+        let value = |l: &Layout| l.score.total - 100.0 * l.left_out.len() as f32;
+        let best = self.found.iter().flatten().map(value).fold(f32::MIN, f32::max);
+        let now = js_sys::Date::now();
+        if best > self.best + RISE {
+            (self.best, self.rose) = (best, now);
+        }
+        let count = self.found.iter().map(Vec::len).sum::<usize>();
+        let long = now - self.started;
+        let quiet = now - self.rose > QUIET_MS && long > SHORTEST_MS && count >= PLENTY;
+        count > 0 && (quiet || long > LONGEST_MS)
+    }
 }
 
 /// Gives up once no solver is left. The next try starts new ones.
