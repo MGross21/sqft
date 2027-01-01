@@ -110,6 +110,8 @@ button:disabled { cursor: default; }
 .switch button { min-width: 42px; height: 36px; border-radius: 6px; color: var(--soft); font-weight: 550; }
 .switch button[aria-pressed="true"] { background: var(--raised); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--tape-deep); }
 
+.alarm { padding: 10px 20px; background: var(--wrong); color: var(--panel); font-weight: 600; text-align: center; }
+
 /* Start */
 .start {
   width: 100%;
@@ -240,6 +242,10 @@ button:disabled { cursor: default; }
 .view-bar .switch { margin: 0; }
 .view-bar .switch button { padding: 0 12px; }
 .adjust { min-height: 36px; margin-left: auto; }
+.steps { display: flex; order: 1; margin-left: auto; }
+.adjust ~ .steps { margin-left: 0; }
+.steps .round { height: 36px; }
+.steps button:disabled { opacity: 0.4; background: none; }
 .solid-panel { position: absolute; top: 44px; right: 20px; width: min(330px, calc(100% - 32px)); display: grid; gap: 14px; padding: 16px; background: var(--raised); border-radius: 10px; box-shadow: var(--lift); }
 .solid-panel .switch button { flex: 1; }
 .solid-panel label > span:first-child { display: block; font-size: 0.875rem; font-weight: 550; color: var(--soft); margin-bottom: 3px; }

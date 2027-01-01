@@ -34,7 +34,7 @@ pub(super) fn Shelf() -> impl IntoView {
             <Show when=empty>
                 <div class="nothing">
                     <p>"Add the pieces you own, or photograph them and get their sizes estimated."</p>
-                    <button class="quiet" on:click=move |_| app.pieces.set(data::starter(false))>
+                    <button class="quiet" on:click=move |_| app.set_pieces(data::starter(false))>
                         "Start with a typical set"
                     </button>
                 </div>

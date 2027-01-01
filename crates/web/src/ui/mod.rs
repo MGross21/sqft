@@ -13,7 +13,7 @@ use crate::{
     data::MAX_COUNT,
     draw,
     edit::Tool,
-    state::{App, Dialog, app},
+    state::{App, Dialog, Step, app},
     units::Units,
 };
 use leptos::{ev::KeyboardEvent, prelude::*};
@@ -30,6 +30,11 @@ pub fn Page() -> impl IntoView {
         <style>{draw::STYLE}</style>
         <svg class="defs" aria-hidden="true" inner_html=draw::DEFS></svg>
         <Header/>
+        <Show when=move || app.unsaved.get()>
+            <p class="alarm" role="alert">
+                "Your browser has no room left, so changes are not being saved. Delete a place you no longer need."
+            </p>
+        </Show>
         <Show when=move || app.open.get().is_some() fallback=start::Start>
             <Workspace/>
         </Show>
@@ -58,7 +63,8 @@ fn on_key(app: App, e: &KeyboardEvent) {
         _ => (0.0, 0.0),
     };
     match (e.key().as_str(), selected) {
-        ("z", _) if e.ctrl_key() || e.meta_key() => app.undo(),
+        ("z" | "Z", _) if (e.ctrl_key() || e.meta_key()) && !e.shift_key() => app.undo(),
+        ("z" | "Z" | "y", _) if e.ctrl_key() || e.meta_key() => app.redo(),
         _ if e.ctrl_key() || e.meta_key() || e.alt_key() => return,
         ("Escape", _) if editing => app.tool.set(Tool::Select),
         ("Escape", _) => app.selected.set(None),
@@ -67,6 +73,7 @@ fn on_key(app: App, e: &KeyboardEvent) {
         ("p" | "P", Some(id)) => app.toggle_pin(id),
         (_, Some(id)) if nudge != (0.0, 0.0) => {
             app.halt();
+            app.remember(Step::Nudge(id));
             app.move_piece(id, |p| {
                 p.center.x += nudge.0;
                 p.center.y += nudge.1;
@@ -209,9 +216,14 @@ fn Workspace() -> impl IntoView {
                             _ => "Shuffle",
                         }}
                     </button>
+                    <Show when=move || app.stuck.get()>
+                        <p class="act-hint wrong" role="alert">
+                            "The arranger could not load. Check your connection and try again."
+                        </p>
+                    </Show>
                     <p class="act-hint">
                         {move || {
-                            let pins = app.pinned.with(std::collections::BTreeMap::len);
+                            let pins = app.taped();
                             if bare() {
                                 "Draw a room first, then arrange.".to_owned()
                             } else if empty() {

@@ -14,6 +14,7 @@ pub(super) enum Icon {
     Trash,
     Copy,
     Undo,
+    Redo,
     Sun,
     Moon,
     Sliders,
@@ -50,6 +51,7 @@ pub(super) fn icon(which: Icon) -> impl IntoView {
         Icon::Trash => "M4 6H16M8 6V4H12V6M5.5 6L6.3 16H13.7L14.5 6M8.6 9V13M11.4 9V13",
         Icon::Copy => "M7 7H16V16H7ZM4 13V4H13",
         Icon::Undo => "M4 8H12A4 4 0 0 1 12 16H8M4 8L7.5 4.5M4 8L7.5 11.5",
+        Icon::Redo => "M16 8H8A4 4 0 0 0 8 16H12M16 8L12.5 4.5M16 8L12.5 11.5",
         Icon::Sun => {
             "M10 6.8A3.2 3.2 0 1 0 10 13.2A3.2 3.2 0 1 0 10 6.8M10 2.5V4M10 16V17.5M2.5 10H4M16 10H17.5M4.7 4.7L5.8 5.8M14.2 14.2L15.3 15.3M4.7 15.3L5.8 14.2M14.2 5.8L15.3 4.7"
         }

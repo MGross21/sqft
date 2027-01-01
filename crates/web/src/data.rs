@@ -42,15 +42,16 @@ pub const fn piece_of(item: u32) -> u32 {
     item / 100
 }
 
-pub fn next_id(pieces: &[Piece]) -> u32 {
-    pieces.iter().map(|p| p.item.id).max().unwrap_or(0) + 1
-}
-
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Home {
     pub id: u32,
     pub name: String,
     pub plan: Plan,
+    #[serde(default)]
+    pub pieces: Vec<Piece>,
+    /// Ids below this have been given out, so tape and layouts never pass to another piece.
+    #[serde(default)]
+    pub next_piece: u32,
     /// Piece id to a spot inside the room it must stay in.
     #[serde(default)]
     pub keep: BTreeMap<u32, Point>,
@@ -59,6 +60,15 @@ pub struct Home {
     pub pinned: BTreeMap<u32, Placement>,
     #[serde(default)]
     pub layouts: Vec<Layout>,
+    /// Milliseconds since 1970.
+    #[serde(default)]
+    pub changed: f64,
+}
+
+impl Home {
+    fn same_as(&self, other: &Self) -> bool {
+        Self { changed: 0.0, ..self.clone() } == Self { changed: 0.0, ..other.clone() }
+    }
 }
 
 pub fn starter(small: bool) -> Vec<Piece> {
@@ -113,8 +123,52 @@ pub fn load<T: DeserializeOwned>(key: &str) -> Option<T> {
     serde_json::from_str(&storage()?.get_item(&format!("sqft.{key}")).ok()??).ok()
 }
 
-pub fn save<T: Serialize>(key: &str, value: &T) {
-    if let (Some(s), Ok(json)) = (storage(), serde_json::to_string(value)) {
-        let _ = s.set_item(&format!("sqft.{key}"), &json);
+/// False when the browser refused, usually because its storage is full.
+#[must_use]
+pub fn save<T: Serialize>(key: &str, value: &T) -> bool {
+    let (Some(s), Ok(json)) = (storage(), serde_json::to_string(value)) else { return false };
+    s.set_item(&format!("sqft.{key}"), &json).is_ok()
+}
+
+const HOME: &str = "home.";
+
+/// Each place has its own record, so tabs only overwrite the one they show.
+pub fn load_homes() -> Vec<Home> {
+    let mut homes: Vec<Home> = storage().map_or_default(|s| {
+        (0..s.length().unwrap_or(0))
+            .filter_map(|i| s.key(i).ok()?)
+            .filter_map(|key| load(key.strip_prefix("sqft.").filter(|k| k.starts_with(HOME))?))
+            .collect()
+    });
+    homes.sort_by(|a, b| b.changed.total_cmp(&a.changed));
+    homes
+}
+
+/// Splits the single list of places that earlier versions kept, which shared one furniture list.
+pub fn migrate() {
+    let Some(old) = load::<Vec<Home>>("homes") else { return };
+    let pieces: Vec<Piece> = load("pieces").unwrap_or_default();
+    let count = old.len();
+    let moved = old.into_iter().enumerate().all(|(i, home)| {
+        let changed = (count - i) as f64;
+        save_home(&Home { pieces: pieces.clone(), changed, ..home })
+    });
+    if moved && let Some(s) = storage() {
+        let _ = s.remove_item("sqft.homes");
     }
+}
+
+pub fn save_home(home: &Home) -> bool {
+    let key = format!("{HOME}{}", home.id);
+    load::<Home>(&key).is_some_and(|old| old.same_as(home)) || save(&key, home)
+}
+
+pub fn forget_home(id: u32) {
+    if let Some(s) = storage() {
+        let _ = s.remove_item(&format!("sqft.{HOME}{id}"));
+    }
+}
+
+pub fn is_home_key(key: &str) -> bool {
+    key.strip_prefix("sqft.").is_some_and(|k| k.starts_with(HOME))
 }

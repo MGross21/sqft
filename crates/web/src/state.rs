@@ -27,6 +27,39 @@ pub enum Dialog {
     Photo,
 }
 
+/// Everything undo brings back.
+#[derive(Clone, PartialEq)]
+struct Moment {
+    plan: Plan,
+    pieces: Vec<Piece>,
+    keep: BTreeMap<u32, Point>,
+    pinned: BTreeMap<u32, Placement>,
+    layouts: Vec<Layout>,
+    chosen: usize,
+    live: Option<Layout>,
+}
+
+#[derive(Clone, Default)]
+struct History {
+    past: Vec<Moment>,
+    future: Vec<Moment>,
+    /// How much of `past` came before editing the plan began.
+    floor: usize,
+    /// What the last step changed and when, so a run of small steps counts as one.
+    last: Option<(Step, f64)>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    /// Never joins the step before it.
+    Alone,
+    Nudge(u32),
+    Piece(u32),
+}
+
+const LONGEST_PAST: usize = 60;
+const ONE_STEP_MS: f64 = 1_000.0;
+
 #[derive(Clone, Copy)]
 pub struct App {
     pub units: RwSignal<Units>,
@@ -46,7 +79,8 @@ pub struct App {
     /// Showing the 3D preview, which cannot change anything.
     pub solid: RwSignal<bool>,
     pub tool: RwSignal<Tool>,
-    pub undo: RwSignal<Vec<Plan>>,
+    history: RwSignal<History>,
+    before_edit: StoredValue<Option<Plan>>,
     pub selected: RwSignal<Option<u32>>,
     pub expanded: RwSignal<Option<u32>>,
     pub seeing: RwSignal<Seeing>,
@@ -56,6 +90,11 @@ pub struct App {
     pub photo: RwSignal<Option<String>>,
     pub found: RwSignal<Option<Vec<Found>>>,
     pub dialog: RwSignal<Option<Dialog>>,
+    /// The browser refused to keep the last change.
+    pub unsaved: RwSignal<bool>,
+    /// The solver could not be loaded.
+    pub stuck: RwSignal<bool>,
+    next_piece: StoredValue<u32>,
     pub removed: RwSignal<Option<(usize, Piece)>>,
     pub dressed: Memo<Vec<Dressed>>,
     pub items: Memo<Vec<Item>>,
@@ -71,7 +110,8 @@ pub fn app() -> App {
 
 impl App {
     pub fn new() -> Self {
-        let pieces = RwSignal::new(data::load::<Vec<Piece>>("pieces").unwrap_or_default());
+        data::migrate();
+        let pieces = RwSignal::new(Vec::<Piece>::new());
         let night = window()
             .match_media("(prefers-color-scheme: dark)")
             .ok()
@@ -84,7 +124,7 @@ impl App {
             units: RwSignal::new(data::load("units").unwrap_or_default()),
             dark: RwSignal::new(data::load("dark").unwrap_or(night)),
             pieces,
-            homes: RwSignal::new(data::load("homes").unwrap_or_default()),
+            homes: RwSignal::new(data::load_homes()),
             open: RwSignal::new(None),
             name: RwSignal::default(),
             plan: RwSignal::default(),
@@ -97,7 +137,8 @@ impl App {
             editing: RwSignal::new(false),
             solid: RwSignal::new(false),
             tool: RwSignal::new(Tool::Select),
-            undo: RwSignal::default(),
+            history: RwSignal::default(),
+            before_edit: StoredValue::new(None),
             selected: RwSignal::new(None),
             expanded: RwSignal::new(None),
             seeing: RwSignal::new(Seeing::Idle),
@@ -106,6 +147,9 @@ impl App {
             photo: RwSignal::new(None),
             found: RwSignal::new(None),
             dialog: RwSignal::new(None),
+            unsaved: RwSignal::new(false),
+            stuck: RwSignal::new(false),
+            next_piece: StoredValue::new(1),
             removed: RwSignal::new(None),
             dressed,
             items: Memo::new(move |_| dressed.with(|d| d.iter().map(|d| d.item.clone()).collect())),
@@ -143,7 +187,25 @@ impl App {
         });
         set_interval(move || self.flush(), std::time::Duration::from_millis(700));
         let leave = window_event_listener(leptos::ev::pagehide, move |_| self.flush());
-        on_cleanup(move || leave.remove());
+        let other = window_event_listener(leptos::ev::storage, move |e| {
+            if e.key().is_none_or(|k| data::is_home_key(&k)) {
+                self.catch_up();
+            }
+        });
+        on_cleanup(move || {
+            leave.remove();
+            other.remove();
+        });
+    }
+
+    /// Takes in what another tab saved, unless this tab is the one being used.
+    fn catch_up(self) {
+        self.homes.set(data::load_homes());
+        let Some(id) = self.open.get_untracked() else { return };
+        let home = self.homes.with_untracked(|all| all.iter().find(|h| h.id == id).cloned());
+        if let Some(home) = home.filter(|_| document().hidden()) {
+            self.show(home);
+        }
     }
 
     pub fn flush(self) {
@@ -151,37 +213,46 @@ impl App {
             return;
         }
         self.dirty.set_value(false);
-        self.pieces.with_untracked(|p| data::save("pieces", p));
         let Some(id) = self.open.get_untracked() else { return };
         let home = Home {
             id,
             name: self.name.get_untracked(),
             plan: self.plan.get_untracked(),
+            pieces: self.pieces.get_untracked(),
+            next_piece: self.next_piece.get_value(),
             keep: self.keep.get_untracked(),
             pinned: self.pinned.get_untracked(),
             layouts: self.layouts.get_untracked(),
+            changed: js_sys::Date::now(),
         };
+        self.unsaved.set(!(data::save_home(&home) && data::save("pieces", &home.pieces)));
         self.homes.update(|all| match all.iter_mut().find(|h| h.id == id) {
             Some(h) => *h = home,
             None => all.insert(0, home),
         });
-        self.homes.with_untracked(|h| data::save("homes", h));
     }
 
     pub fn set_units(self, units: Units) {
         self.units.set(units);
-        data::save("units", &units);
+        let _ = data::save("units", &units);
     }
 
     pub fn toggle_dark(self) {
         self.dark.update(|d| *d = !*d);
-        data::save("dark", &self.dark.get_untracked());
+        let _ = data::save("dark", &self.dark.get_untracked());
     }
 
     pub fn begin(self, name: &str, plan: Plan) {
         self.close();
-        let id = self.homes.with_untracked(|h| h.iter().map(|h| h.id).max().unwrap_or(0) + 1);
-        self.show(Home { id, name: self.fresh_name(name), plan, ..Home::default() });
+        // Random, because another tab may be making a place too.
+        let id = (js_sys::Math::random() * f64::from(u32::MAX)) as u32;
+        let pieces = Self::latest_pieces();
+        self.show(Home { id, name: self.fresh_name(name), plan, pieces, ..Home::default() });
+    }
+
+    /// A new place starts with the furniture of the one used last.
+    fn latest_pieces() -> Vec<Piece> {
+        data::load("pieces").unwrap_or_default()
     }
 
     fn fresh_name(self, name: &str) -> String {
@@ -202,10 +273,10 @@ impl App {
     }
 
     pub fn begin_sample(self, sample: &Sample) {
-        if self.pieces.with_untracked(Vec::is_empty) {
-            self.pieces.set(data::starter(sample.small));
-        }
         self.begin(sample.name, sample.plan());
+        if self.pieces.with_untracked(Vec::is_empty) {
+            self.set_pieces(data::starter(sample.small));
+        }
         self.arrange();
     }
 
@@ -219,6 +290,8 @@ impl App {
         self.selected.set(None);
         self.tool.set(tool);
         self.solid.set(false);
+        self.before_edit.set_value(Some(self.plan.get_untracked()));
+        self.history.update(|h| h.floor = h.past.len());
         self.editing.set(true);
     }
 
@@ -229,22 +302,28 @@ impl App {
 
     pub fn finish_editing(self) {
         self.editing.set(false);
-        let changed = !self.undo.with_untracked(Vec::is_empty);
-        self.undo.set(Vec::new());
+        let before = self.before_edit.try_update_value(Option::take).flatten();
+        let changed = before.is_some_and(|b| self.plan.with_untracked(|p| *p != b));
+        self.history.update(|h| h.floor = 0);
         if changed && !self.layouts.with_untracked(Vec::is_empty) {
             self.arrange();
         }
     }
 
     pub fn show(self, home: Home) {
+        let next = home.pieces.iter().map(|p| p.item.id + 1).max().unwrap_or(1);
+        self.next_piece.set_value(home.next_piece.max(next));
         self.name.set(home.name);
+        self.pieces.set(home.pieces);
         self.plan.set(home.plan);
         self.keep.set(home.keep);
         self.pinned.set(home.pinned);
         self.live.set(home.layouts.first().cloned());
         self.layouts.set(home.layouts);
         self.chosen.set(0);
-        self.undo.set(Vec::new());
+        self.history.set(History::default());
+        self.removed.set(None);
+        self.expanded.set(None);
         self.selected.set(None);
         self.editing.set(false);
         self.solid.set(false);
@@ -263,19 +342,91 @@ impl App {
 
     pub fn forget(self, id: u32) {
         self.homes.update(|h| h.retain(|h| h.id != id));
-        self.homes.with_untracked(|h| data::save("homes", h));
+        data::forget_home(id);
+    }
+
+    fn moment(self) -> Moment {
+        Moment {
+            plan: self.plan.get_untracked(),
+            pieces: self.pieces.get_untracked(),
+            keep: self.keep.get_untracked(),
+            pinned: self.pinned.get_untracked(),
+            layouts: self.layouts.get_untracked(),
+            chosen: self.chosen.get_untracked(),
+            live: self.live.get_untracked(),
+        }
+    }
+
+    /// Call before a change that undo should be able to take back.
+    pub fn remember(self, step: Step) {
+        let now = js_sys::Date::now();
+        let joins = self.history.with_untracked(|h| {
+            step != Step::Alone && h.last.is_some_and(|(s, at)| s == step && now - at < ONE_STEP_MS)
+        });
+        let moment = (!joins).then(|| self.moment());
+        self.history.update(|h| {
+            h.last = Some((step, now));
+            let Some(moment) = moment else { return };
+            h.future.clear();
+            h.past.push(moment);
+            if h.past.len() > LONGEST_PAST {
+                h.past.remove(0);
+                h.floor = h.floor.saturating_sub(1);
+            }
+        });
+    }
+
+    pub fn can_undo(self) -> bool {
+        self.history.with(|h| h.past.len() > h.floor)
+    }
+
+    pub fn can_redo(self) -> bool {
+        self.history.with(|h| !h.future.is_empty())
+    }
+
+    pub fn undo(self) {
+        self.halt();
+        let now = self.moment();
+        let back = self.history.try_update(|h| {
+            let back = (h.past.len() > h.floor).then(|| h.past.pop()).flatten()?;
+            h.future.push(now);
+            h.last = None;
+            Some(back)
+        });
+        self.go_to(back.flatten());
+    }
+
+    pub fn redo(self) {
+        self.halt();
+        let now = self.moment();
+        let next = self.history.try_update(|h| {
+            let next = h.future.pop()?;
+            h.past.push(now);
+            h.last = None;
+            Some(next)
+        });
+        self.go_to(next.flatten());
+    }
+
+    fn go_to(self, moment: Option<Moment>) {
+        let Some(m) = moment else { return };
+        self.selected.set(None);
+        self.removed.set(None);
+        self.plan.set(m.plan);
+        self.pieces.set(m.pieces);
+        self.keep.set(m.keep);
+        self.pinned.set(m.pinned);
+        self.layouts.set(m.layouts);
+        self.chosen.set(m.chosen);
+        self.live.set(m.live);
     }
 
     pub fn change_plan(self, change: impl FnOnce(&mut Plan)) {
-        let before = self.plan.get_untracked();
-        self.plan.update(change);
-        if self.plan.with_untracked(|p| *p != before) {
-            self.undo.update(|u| {
-                u.push(before);
-                if u.len() > 60 {
-                    u.remove(0);
-                }
-            });
+        let mut plan = self.plan.get_untracked();
+        change(&mut plan);
+        if self.plan.with_untracked(|p| *p != plan) {
+            self.remember(Step::Alone);
+            self.plan.set(plan);
         }
     }
 
@@ -287,15 +438,11 @@ impl App {
         self.change_plan(|p| p.rescale(k));
         self.keep.update(|m| m.values_mut().for_each(|p| *p = *p * k));
         self.pinned.update(|m| m.values_mut().for_each(|p| p.center = p.center * k));
-        self.live.update(|l| {
-            l.iter_mut().flat_map(|l| &mut l.placements).for_each(|p| p.center = p.center * k);
-        });
-    }
-
-    pub fn undo(self) {
-        if let Some(plan) = self.undo.try_update(Vec::pop).flatten() {
-            self.plan.set(plan);
-        }
+        let stretch = |l: &mut Layout| {
+            l.placements.iter_mut().for_each(|p| p.center = p.center * k);
+        };
+        self.live.update(|l| l.iter_mut().for_each(stretch));
+        self.layouts.update(|l| l.iter_mut().for_each(stretch));
     }
 
     pub fn problem(self) -> Problem {
@@ -341,6 +488,9 @@ impl App {
     pub fn arrange(self) {
         self.editing.set(false);
         self.selected.set(None);
+        if self.layouts.with_untracked(|l| !l.is_empty()) {
+            self.remember(Step::Alone);
+        }
         crate::workers::start(self);
     }
 
@@ -403,6 +553,7 @@ impl App {
         self.halt();
         let tilts =
             self.items.with_untracked(|all| all.iter().any(|i| i.id == id && i.kind.tilts()));
+        self.remember(Step::Alone);
         self.move_piece(id, |p| p.turn_on(tilts));
         self.keep_move();
     }
@@ -411,6 +562,7 @@ impl App {
         self.halt();
         let Some(at) = untrack(|| self.placement(id)) else { return };
         let on = !untrack(|| self.is_pinned(id));
+        self.remember(Step::Alone);
         self.pinned.update(|p| {
             if on {
                 p.insert(id, at)
@@ -420,14 +572,36 @@ impl App {
         });
     }
 
+    fn new_id(self) -> u32 {
+        let id = self.next_piece.get_value();
+        self.next_piece.set_value(id + 1);
+        id
+    }
+
+    pub fn set_pieces(self, pieces: Vec<Piece>) {
+        let numbered = pieces.into_iter().map(|mut p| {
+            p.item.id = self.new_id();
+            p
+        });
+        self.pieces.set(numbered.collect());
+    }
+
+    /// How many placed pieces are taped down.
+    pub fn taped(self) -> usize {
+        self.items
+            .with(|all| self.pinned.with(|p| all.iter().filter(|i| p.contains_key(&i.id)).count()))
+    }
+
     pub fn add(self, mut item: Item, count: u32) -> u32 {
-        item.id = self.pieces.with_untracked(|p| data::next_id(p));
+        self.remember(Step::Alone);
+        item.id = self.new_id();
         let id = item.id;
         self.pieces.update(|p| p.push(Piece::new(item, count)));
         id
     }
 
     pub fn change_piece(self, id: u32, change: impl FnOnce(&mut Piece)) {
+        self.remember(Step::Piece(id));
         self.pieces.update(|all| {
             if let Some(p) = all.iter_mut().find(|p| p.item.id == id) {
                 change(p);
@@ -436,10 +610,12 @@ impl App {
     }
 
     pub fn duplicate(self, id: u32) {
+        self.remember(Step::Alone);
+        let new = self.new_id();
         self.pieces.update(|all| {
             if let Some(i) = all.iter().position(|p| p.item.id == id) {
                 let mut copy = all[i].clone();
-                copy.item.id = data::next_id(all);
+                copy.item.id = new;
                 all.insert(i + 1, copy);
             }
         });
@@ -447,6 +623,7 @@ impl App {
 
     pub fn remove(self, id: u32) {
         self.selected.set(None);
+        self.remember(Step::Alone);
         let gone = self.pieces.try_update(|all| {
             let i = all.iter().position(|p| p.item.id == id)?;
             Some((i, all.remove(i)))
@@ -456,6 +633,7 @@ impl App {
 
     pub fn put_back(self) {
         if let Some((at, piece)) = self.removed.get_untracked() {
+            self.remember(Step::Alone);
             self.pieces.update(|all| all.insert(at.min(all.len()), piece));
         }
         self.removed.set(None);

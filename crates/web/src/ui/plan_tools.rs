@@ -35,7 +35,7 @@ pub(super) fn Toolbar() -> impl IntoView {
                 .collect_view()}
             <button
                 class="apart"
-                disabled=move || app.undo.with(Vec::is_empty)
+                disabled=move || !app.can_undo()
                 on:click=move |_| app.undo()
             >
                 {icon(Icon::Undo)}

@@ -148,7 +148,7 @@ impl View {
             change(h);
             *h = h.sane();
         });
-        data::save("heights", &self.heights.get_untracked());
+        let _ = data::save("heights", &self.heights.get_untracked());
     }
 }
 
@@ -305,6 +305,24 @@ pub(super) fn ViewBar(view: View, #[prop(into)] solid: Signal<bool>) -> impl Int
                     <Adjust view/>
                 </Show>
             </Show>
+            <div class="steps">
+                <button
+                    class="plain round"
+                    aria-label="Undo"
+                    disabled=move || !app.can_undo()
+                    on:click=move |_| app.undo()
+                >
+                    {icon(Icon::Undo)}
+                </button>
+                <button
+                    class="plain round"
+                    aria-label="Redo"
+                    disabled=move || !app.can_redo()
+                    on:click=move |_| app.redo()
+                >
+                    {icon(Icon::Redo)}
+                </button>
+            </div>
         </div>
     }
 }
