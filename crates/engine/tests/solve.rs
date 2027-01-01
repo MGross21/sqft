@@ -2,7 +2,7 @@
 
 use sqft_engine::geometry::pt;
 use sqft_engine::layout::Note;
-use sqft_engine::solve::{Judge, Problem, Solver, evaluate, pick_varied};
+use sqft_engine::solve::{Judge, Problem, Solver, Wants, evaluate, pick_varied};
 use sqft_engine::{Item, Kind, Layout, OpeningKind, Placement, Plan, Point, Rect, RoomKind, Wall};
 
 fn home(name: &str) -> Problem {
@@ -329,4 +329,37 @@ fn notes_saved_as_plain_text_still_load() {
     let notes: Vec<Note> = serde_json::from_str(r#"["old",{"text":"new","item":3}]"#).unwrap();
     assert_eq!(notes[0], Note { text: "old".into(), item: None });
     assert_eq!(notes[1], Note { text: "new".into(), item: Some(3) });
+}
+
+#[test]
+fn wide_paths_need_more_than_a_squeeze() {
+    let mut plan = Plan::default();
+    let corners = [pt(0.0, 0.0), pt(700.0, 0.0), pt(700.0, 310.0), pt(0.0, 310.0)];
+    for i in 0..4 {
+        plan.walls.push(Wall { a: corners[i], b: corners[(i + 1) % 4], thickness: 10.0 });
+    }
+    plan.find_rooms();
+    let screen = Item { width: 225.0, depth: 40.0, ..Item::new(1, Kind::Other) };
+    let items = vec![screen, Item::new(2, Kind::Dresser)];
+    let placements = [
+        Placement { item: 1, center: pt(400.0, 118.0), turn: 1, tilted: false },
+        Placement { item: 2, center: pt(600.0, 30.0), turn: 0, tilted: false },
+    ];
+    let hard_to_reach = |wide_paths: bool| {
+        let wants = Wants { wide_paths, ..Wants::default() };
+        let problem = Problem { plan: plan.clone(), items: items.clone(), wants, pinned: vec![] };
+        let notes = evaluate(&problem, &placements).score.notes;
+        notes.iter().any(|n| n.text == "The dresser is hard to get to")
+    };
+    assert!(!hard_to_reach(false));
+    assert!(hard_to_reach(true));
+}
+
+#[test]
+fn a_quiet_desk_leaves_the_living_room() {
+    let mut problem = home("one-bed");
+    problem.items.retain(|i| matches!(i.kind, Kind::Bed | Kind::Sofa | Kind::Desk));
+    problem.wants.quiet_desk = true;
+    let layout = best_of_four(&problem);
+    assert!(!room_of(&problem, &layout, Kind::Desk).contains(&RoomKind::Living));
 }

@@ -5,6 +5,7 @@ use crate::plan::RoomKind;
 pub(super) const NEVER: f32 = f32::INFINITY;
 pub(super) const WALKWAY: f32 = 91.0;
 pub(super) const SQUEEZE: f32 = 60.0;
+pub(super) const WHEELCHAIR: f32 = 91.0;
 pub(super) const COFFEE_GAP: f32 = 41.0;
 const SEAT_DEPTH: f32 = 92.0;
 

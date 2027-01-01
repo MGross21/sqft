@@ -2,6 +2,7 @@ use super::field::Field;
 use super::outlook::{Outlook, TALL};
 use super::reach::{Areas, Walkable};
 use super::rules::{self, NEVER, Slot, WALKWAY};
+use super::{Problem, Wants};
 use crate::geometry::{Point, Rect, pt};
 use crate::item::{Item, Kind};
 use crate::layout::{Layout, Note, Placement, Score};
@@ -26,6 +27,10 @@ pub struct Judge {
     wide: Walkable,
     portals: Vec<Point>,
     empty_area: f32,
+    /// The narrowest path that counts as one.
+    path: f32,
+    openness: f32,
+    desk_glare: f32,
     scratch: RefCell<Scratch>,
 }
 
@@ -110,6 +115,7 @@ const OFF_LIMITS: f32 = 10.0;
 const LOW: f32 = 50.0;
 const ILLEGAL: f32 = 25.0;
 const OPENNESS: f32 = 12.0;
+const EXTRA_OPENNESS: f32 = 30.0;
 const BARE_ROOM: f32 = 5.0;
 
 pub(super) fn is_flat(kind: Kind) -> bool {
@@ -140,6 +146,14 @@ const fn grouping_weight(kind: Kind) -> f32 {
 
 impl Judge {
     pub fn new(plan: &Plan, items: &[Item]) -> Self {
+        Self::with_wants(plan, items, Wants::default())
+    }
+
+    pub fn of(problem: &Problem) -> Self {
+        Self::with_wants(&problem.plan, &problem.items, problem.wants)
+    }
+
+    fn with_wants(plan: &Plan, items: &[Item], wants: Wants) -> Self {
         let field = Field::new(plan);
         let items = items.to_vec();
         let zones = items.iter().map(zones).collect();
@@ -158,7 +172,12 @@ impl Judge {
                                 NEVER
                             }
                         }
-                        _ => rules::room_cost(item.kind, room.kind),
+                        _ => {
+                            let quiet = wants.quiet_desk
+                                && matches!(item.kind, Kind::Desk | Kind::OfficeChair)
+                                && matches!(room.kind, RoomKind::Living | RoomKind::Dining);
+                            rules::room_cost(item.kind, room.kind) + if quiet { 6.0 } else { 0.0 }
+                        }
                     })
                     .collect();
                 let least = costs.iter().copied().fold(NEVER, f32::min);
@@ -182,8 +201,9 @@ impl Judge {
         });
         let companions = table(&|i, j| rules::companions(i.kind, j.kind));
 
-        let narrow = Walkable::new(&field, rules::SQUEEZE / 2.0);
-        let wide = Walkable::new(&field, WALKWAY / 2.0 - 5.0);
+        let path = if wants.wide_paths { rules::WHEELCHAIR } else { rules::SQUEEZE };
+        let narrow = Walkable::new(&field, path / 2.0);
+        let wide = Walkable::new(&field, (WALKWAY / 2.0 - 5.0).max(path / 2.0));
         let mut areas = Areas::default();
         wide.connect(&mut areas);
         let empty_area = wide.main_area(&areas).max(1.0);
@@ -213,6 +233,9 @@ impl Judge {
             wide,
             portals,
             empty_area,
+            path,
+            openness: if wants.open_floor { EXTRA_OPENNESS } else { OPENNESS },
+            desk_glare: if wants.quiet_desk { 3.0 } else { 1.0 },
         }
     }
 
@@ -319,7 +342,7 @@ impl Judge {
             return cost + Self::flow_cost(&flow);
         }
         self.stroll(bodies, &mut flow);
-        cost + Self::flow_cost(&flow) + OPENNESS * (1.0 - flow.open)
+        cost + Self::flow_cost(&flow) + self.openness * (1.0 - flow.open)
     }
 
     fn flow_cost(flow: &Flow) -> f32 {
@@ -440,6 +463,9 @@ impl Judge {
         }
         if let Some(r) = body.room {
             piece.outlook = Outlook::new(item, body.center, body.turn, &self.field.rooms[r]);
+            if item.kind == Kind::Desk {
+                piece.outlook.screen_glare *= self.desk_glare;
+            }
         }
         piece.room += body.room.map_or(0.0, |r| self.room_costs[i][r]).min(10.0);
         piece
@@ -643,7 +669,7 @@ impl Judge {
         } else {
             (item.width / 2.0, item.depth / 2.0)
         };
-        let away = rules::SQUEEZE / 2.0 + 11.0;
+        let away = self.path / 2.0 + 11.0;
         let probe = |x: f32, y: f32| reaches(body.center + pt(x, y).turned(body.turn));
         let front = || [0.0, -w * 0.6, w * 0.6].into_iter().any(|x| probe(x, d + away));
         let sides =
@@ -711,7 +737,7 @@ impl Judge {
             ("Balance", self.balance(&bodies)),
             ("Bare rooms", BARE_ROOM * self.bare_rooms(&bodies) as f32),
             ("Flow", Self::flow_cost(&flow)),
-            ("Openness", OPENNESS * (1.0 - flow.open)),
+            ("Openness", self.openness * (1.0 - flow.open)),
         ]
     }
 

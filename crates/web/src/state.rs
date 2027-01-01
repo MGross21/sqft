@@ -2,7 +2,7 @@ use crate::{
     data::{self, Home, Piece},
     draw::{Dressed, Theme},
     edit::Tool,
-    engine::{Gap, Judge, Problem},
+    engine::{Gap, Judge, Problem, Wants},
     protocol::Found,
     samples::Sample,
     share,
@@ -37,6 +37,7 @@ struct Moment {
     pieces: Vec<Piece>,
     keep: BTreeMap<u32, Point>,
     pinned: BTreeMap<u32, Placement>,
+    wants: Wants,
     layouts: Vec<Layout>,
     chosen: usize,
     live: Option<Layout>,
@@ -82,6 +83,7 @@ pub struct App {
     pub plan: RwSignal<Plan>,
     pub keep: RwSignal<BTreeMap<u32, Point>>,
     pub pinned: RwSignal<BTreeMap<u32, Placement>>,
+    pub wants: RwSignal<Wants>,
     pub layouts: RwSignal<Vec<Layout>>,
     pub chosen: RwSignal<usize>,
     pub live: RwSignal<Option<Layout>>,
@@ -144,6 +146,7 @@ impl App {
             plan: RwSignal::default(),
             keep: RwSignal::default(),
             pinned: RwSignal::default(),
+            wants: RwSignal::default(),
             layouts: RwSignal::default(),
             chosen: RwSignal::new(0),
             live: RwSignal::new(None),
@@ -191,6 +194,7 @@ impl App {
             self.plan.track();
             self.keep.track();
             self.pinned.track();
+            self.wants.track();
             self.layouts.track();
             self.pieces.track();
             self.open.track();
@@ -199,6 +203,7 @@ impl App {
         Effect::new(move |_| {
             self.plan.track();
             self.items.track();
+            self.wants.track();
             self.judge.set_value(None);
             untrack(|| self.refresh());
         });
@@ -308,6 +313,7 @@ impl App {
             next_piece: self.next_piece.get_value(),
             keep: self.keep.get_untracked(),
             pinned: self.pinned.get_untracked(),
+            wants: self.wants.get_untracked(),
             layouts: self.layouts.get_untracked(),
             changed: js_sys::Date::now(),
         }
@@ -398,6 +404,7 @@ impl App {
         self.plan.set(home.plan);
         self.keep.set(home.keep);
         self.pinned.set(home.pinned);
+        self.wants.set(home.wants);
         self.live.set(home.layouts.first().cloned());
         self.layouts.set(home.layouts);
         self.chosen.set(0);
@@ -440,6 +447,7 @@ impl App {
             pieces: self.pieces.get_untracked(),
             keep: self.keep.get_untracked(),
             pinned: self.pinned.get_untracked(),
+            wants: self.wants.get_untracked(),
             layouts: self.layouts.get_untracked(),
             chosen: self.chosen.get_untracked(),
             live: self.live.get_untracked(),
@@ -507,6 +515,7 @@ impl App {
         self.pieces.set(m.pieces);
         self.keep.set(m.keep);
         self.pinned.set(m.pinned);
+        self.wants.set(m.wants);
         self.layouts.set(m.layouts);
         self.chosen.set(m.chosen);
         self.live.set(m.live);
@@ -548,16 +557,13 @@ impl App {
         let pinned = self
             .pinned
             .with_untracked(|p| p.iter().filter(|(id, _)| has(id)).map(|(_, p)| *p).collect());
-        Problem { plan, items, pinned }
+        Problem { plan, items, pinned, wants: self.wants.get_untracked() }
     }
 
     fn judged<T: Default>(self, ask: impl FnOnce(&Judge) -> T) -> T {
-        let answer = self.judge.try_update_value(|slot| {
-            ask(slot.get_or_insert_with(|| {
-                let p = self.problem();
-                Judge::new(&p.plan, &p.items)
-            }))
-        });
+        let answer = self
+            .judge
+            .try_update_value(|slot| ask(slot.get_or_insert_with(|| Judge::of(&self.problem()))));
         answer.unwrap_or_default()
     }
 
@@ -680,6 +686,17 @@ impl App {
                 }
             }
         });
+    }
+
+    /// Changes what matters, and arranges anew if there was an arrangement.
+    pub fn change_wants(self, change: impl FnOnce(&mut Wants)) {
+        self.halt();
+        self.remember(Step::Alone);
+        self.wants.update(change);
+        if self.layouts.with_untracked(|l| !l.is_empty()) {
+            self.selected.set(None);
+            crate::workers::start(self);
+        }
     }
 
     pub fn halt(self) {

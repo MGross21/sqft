@@ -6,6 +6,7 @@ use super::{
 use crate::{
     data::{self, Piece},
     draw::{self, Theme},
+    engine::Wants,
     state::{Dialog, Step, app},
 };
 use leptos::{html, prelude::*};
@@ -45,9 +46,48 @@ pub(super) fn Shelf() -> impl IntoView {
                 <For each=ids key=|id| *id children=|id| view! { <Row id/> }/>
             </ul>
             <Show when=move || !empty()>
+                <Matters/>
                 <Themes/>
             </Show>
         </section>
+    }
+}
+
+#[component]
+fn Matters() -> impl IntoView {
+    let app = app();
+    let wish = move |name, hint, of: fn(&mut Wants) -> &mut bool| {
+        view! {
+            <label class="wish">
+                <input
+                    type="checkbox"
+                    prop:checked=move || *of(&mut app.wants.get())
+                    on:change=move |_| app.change_wants(|w| *of(w) = !*of(w))
+                />
+                <span>
+                    <b>{name}</b>
+                    <span>{hint}</span>
+                </span>
+            </label>
+        }
+    };
+    let wide =
+        move || format!("{} to every door and piece, for a wheelchair", app.units.get().size(91.0));
+    view! {
+        <div class="matters" role="group" aria-label="What matters to you">
+            <h3>"What matters to you"</h3>
+            {wish("Wide paths", Signal::derive(wide), |w| &mut w.wide_paths)}
+            {wish(
+                "Open floor",
+                Signal::stored("Room to play, stretch or dance".to_owned()),
+                |w| &mut w.open_floor,
+            )}
+            {wish(
+                "Quiet desk",
+                Signal::stored("Away from the living room, without glare on the screen".to_owned()),
+                |w| &mut w.quiet_desk,
+            )}
+        </div>
     }
 }
 
