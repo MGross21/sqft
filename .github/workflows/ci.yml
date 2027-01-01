@@ -53,3 +53,24 @@ jobs:
           key: models-${{ hashFiles('scripts/models.sh') }}
       - run: scripts/models.sh
       - run: cargo test -p sqft-engine --release --locked
+      - run: cargo test -p sqft-web --lib --locked
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: trunk
+      - uses: actions/cache@v6
+        with:
+          path: models
+          key: models-${{ hashFiles('scripts/models.sh') }}
+      - run: scripts/models.sh
+      - run: trunk build --release --locked
+        working-directory: crates/web
+      - run: scripts/threads.sh
